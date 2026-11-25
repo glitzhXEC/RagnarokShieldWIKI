@@ -20,25 +20,40 @@ import os
 import socket
 import struct
 import sys
+import threading
 from dataclasses import dataclass
 from typing import Optional
 
 from cryptography.hazmat.primitives.asymmetric import x25519
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
-# --- constants from the RoRe case (patch build 9e480bbd) -------------------
+import patch70_q as Q
+import rore_build
+
+# --- constants from the RoRe case -------------------------------------------
+# These are the values of build 9e480bbd (before patch 42). They are kept for
+# reference / offline vectors only: from patch 42 on the AttestKey and the dll
+# hash are per-build, so RoreClient resolves them from rog_shield.dll through
+# rore_build.load_build(). Passing the old values is what made the server answer
+# 0x0C57 "proof mismatch" after the patch.
 DEFAULT_CLIENT_KEY = bytes.fromhex(
     "8932edac188375553146a10690b0f5f40151341efd62647cafad74f1035fb008"
 )
-DEFAULT_ATTEST_KEY = bytes.fromhex(
+LEGACY_ATTEST_KEY = bytes.fromhex(
     "c9778dfc7f97321fb1e7c8e19817f332dc747c4d131d9c73e3ca88911a717317"
 )
-DEFAULT_EXE_HASH = bytes.fromhex(
+LEGACY_EXE_HASH = bytes.fromhex(
     "c867872634ca3401cefed53531d515d264b8df166e1d6d594e527c62d913d730"
 )
-DEFAULT_DLL_HASH = bytes.fromhex(
+LEGACY_DLL_HASH = bytes.fromhex(
     "498387f5689835f6572d3b65f95812cab4bb34085cc280dae51270e92d6e435c"
 )
+# Patch 70: first client hello is 48 bytes = client_pub(32) + token(16).
+P70_ATTEST_KEY = bytes.fromhex(
+    "1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e"
+)
+HELLO_LABEL = b"RSHS2"
+HELLO_HMAC_KEY = bytes.fromhex("865830d1385d27e87d516492bca9dd9c")
 DEFAULT_GRF_HASH = bytes.fromhex(
     "741f84fbd81a10508cf862afd2ead7aef593e8518d0264f29d7c0134531608a2"
 )
@@ -49,14 +64,32 @@ DEFAULT_PARTS = (
 DEFAULT_S = "80"
 ATTEST_SALT = b"RS-ATTEST-1"
 ATTEST_VERSION = 1
-# Patch 70: first client hello is 48 bytes = client_pub(32) + token(16).
-HELLO_LABEL = b"RSHS2"
-HELLO_HMAC_KEY = bytes.fromhex("865830d1385d27e87d516492bca9dd9c")
+# Transport heartbeat (server -> 0x0C54, client -> 52-byte "RSHB" frame).
+# Reverse-engineered from rog_shield.dll: rog_shield!0x10009410 (answer build)
+# and the 0x0C54 handler at 0x10029ccb. Label "RS-HB-1" is the 7-byte prefix
+# produced by rog_shield!0x10009590 (verified: decodes to the ASCII "RS-HB-1").
+HB_LABEL = b"RS-HB-1"
+UNITPOS_LABEL = b"RS-UP-1"
+MEMCHECK_LABEL = b"RS-MC-1"
+HB_MAGIC = b"RSHB"
+UNITPOS_MAGIC = b"RSUP"
+MEMCHECK_MAGIC = b"RSMC"
 LABEL_NOISE = b"rog_shield-noise-nk-v1"
 LABEL_C2S = b"rog_shield c2s"
 LABEL_S2C = b"rog_shield s2c"
 DIR_C2S = 0
 DIR_S2C = 1
+
+_build_cache: Optional[rore_build.Build] = None
+
+
+def build_info(game_dir: str | None = None, dll: str | None = None) -> rore_build.Build:
+    """Per-build keys/hashes read from the game folder (cached)."""
+    global _build_cache
+    if game_dir or dll or _build_cache is None:
+        env_dir = os.environ.get("RORE_GAME_DIR")
+        _build_cache = rore_build.load_build(game_dir or env_dir, dll)
+    return _build_cache
 
 
 def dh(private: bytes, point: bytes) -> bytes:
@@ -162,12 +195,64 @@ def attestation_plaintext(
     hwid: str = DEFAULT_HWID,
     parts: str = DEFAULT_PARTS,
     s_byte: str = DEFAULT_S,
+    *,
+    q_hex: str = "-",
+    sv: int = 1,
+    lp: int = 1,
+    relic: bool = True,
+    lockdeal: bool = True,
+    # All three default to 1 in .rdata: 0x10131CCC, 0x101295E4, 0x101318C8.
+    pramool: bool = True,
 ) -> bytes:
     text = (
         f"{hwid}|1|{proof.hex()}|1|p={parts}|s={s_byte}"
-        "|id=1|up=1|conn=1|mc=1|relic=1|lockdeal=1"
+        f"|q={q_hex}|sv={sv}|lp={lp}|id=1|up=1|conn=1|mc=1"
     )
+    if relic:
+        text += "|relic=1"
+    if lockdeal:
+        text += "|lockdeal=1"
+    if pramool:
+        text += "|pramool=1"
     return text.encode("ascii")
+
+
+def heartbeat_answer(
+    attest_key: bytes,
+    client_pub: bytes,
+    server_pub: bytes,
+    challenge: bytes,
+    exe_hash: bytes,
+    dll_hash: bytes,
+    grf_hash: bytes,
+) -> bytes:
+    """Build the 52-byte answer to a server heartbeat challenge (packet 0x0C54).
+
+    Layout (from rog_shield!0x10009410):
+        [0:4]    b"RSHB"                       magic
+        [4:20]   challenge                      echo of 0x0C54 payload[4:20]
+        [20:52]  HMAC-SHA256(attest_key, data)  32 bytes
+
+    data (183 bytes) = b"RS-HB-1" + client_pub(32) + server_pub(32)
+                       + challenge(16) + exe_hash(32) + dll_hash(32) + grf_hash(32)
+
+    The same attest_key and file hashes already used by the attestation proof
+    are reused here, so the server can verify the answer without extra state.
+    """
+    if len(challenge) != 16:
+        raise ValueError("heartbeat challenge must be 16 bytes")
+    data = (
+        HB_LABEL
+        + client_pub
+        + server_pub
+        + challenge
+        + exe_hash
+        + dll_hash
+        + grf_hash
+    )
+    assert len(data) == 183
+    mac = hmac.new(attest_key, data, hashlib.sha256).digest()
+    return HB_MAGIC + challenge + mac
 
 
 def recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -180,6 +265,154 @@ def recv_exact(sock: socket.socket, n: int) -> bytes:
     return out
 
 
+def parse_question(plain: bytes):
+    """UnitPos question 0x0C58 (28 B): id, question id, unit id, 16-byte nonce.
+
+    Returns (question_id, unit_id, nonce) or None.
+    """
+    if len(plain) != 0x1C or struct.unpack_from("<H", plain, 0)[0] != 0x0C58:
+        return None
+    return (
+        struct.unpack_from("<I", plain, 4)[0],
+        struct.unpack_from("<I", plain, 8)[0],
+        plain[12:28],
+    )
+
+
+def unitpos_answer(
+    attest_key: bytes,
+    client_pub: bytes,
+    server_pub: bytes,
+    question_id: int,
+    unit_id: int,
+    nonce: bytes,
+    *,
+    status: int = 2,
+    elapsed_ms: int = 0,
+    counter: int = 0,
+) -> bytes:
+    """Build the 100-byte "RSUP" answer to a UnitPos question (0x0C58).
+
+    Layout (from rog_shield!0x1008e6a0):
+        [0:4]    "RSUP"
+        [4:8]    question id            (question[4:8])
+        [8:12]   unit id                (question[8:12])
+        [12:28]  nonce echo             (question[12:28])
+        [28]     status                 2 = not measured (shield's own fallback)
+        [30:32]  u16 range/arg          0
+        [32:36]  elapsed ms
+        [40:44]  measure result 1       0 when not measured
+        [44:48]  measure result 2       0
+        [48:52]  f32 x                  0
+        [52:56]  f32 y                  0
+        [56:60]  f32 z                  0
+        [58:60]  u16 y                  0
+        [60:62]  u16 x                  0
+        [64:68]  answer-thread counter
+        [68:100] HMAC-SHA256(AttestKey,
+                            "RS-UP-1" + client_pub + server_pub + answer[0:68])
+    """
+    p = bytearray(100)
+    p[0:4] = UNITPOS_MAGIC
+    struct.pack_into("<I", p, 4, question_id)
+    struct.pack_into("<I", p, 8, unit_id)
+    p[12:28] = bytes(nonce)[:16]
+    p[28] = status & 0xFF
+    struct.pack_into("<H", p, 30, 0)
+    struct.pack_into("<I", p, 32, elapsed_ms & 0xFFFFFFFF)
+    struct.pack_into("<I", p, 64, counter & 0xFFFFFFFF)
+    mac = hmac.new(
+        attest_key,
+        UNITPOS_LABEL + client_pub + server_pub + bytes(p[:68]),
+        hashlib.sha256,
+    ).digest()
+    p[68:100] = mac
+    return bytes(p)
+
+
+def parse_memcheck(plain: bytes):
+    """MemCheck question 0x0C5A (36 B): seq, kind, rva, size, 16-byte nonce.
+
+    Returns (seq, kind, rva, size, nonce) or None.
+    """
+    if len(plain) != 0x24 or struct.unpack_from("<H", plain, 0)[0] != 0x0C5A:
+        return None
+    seq, kind, rva, size = struct.unpack_from("<IIII", plain, 4)
+    return seq, kind, rva, size, plain[20:36]
+
+
+def memcheck_answer(
+    attest_key: bytes,
+    client_pub: bytes,
+    server_pub: bytes,
+    seq: int,
+    rva: int,
+    size: int,
+    nonce: bytes,
+    digest: bytes,
+    *,
+    kind: int = 1,
+    status: int = 3,
+    region: int = 0,
+    elapsed_ms: int = 0,
+    flags: int = 0x0E,
+    module_base: Optional[int] = None,
+    image_size: Optional[int] = None,
+) -> bytes:
+    """Build the 116-byte "RSMC" answer to a MemCheck question (0x0C5A).
+
+    Layout taken store-by-store from rog_shield!0x1008ee90 (build f492a0d4):
+
+        [0:4]    "RSMC"
+        [4:8]    question id / seq        (builder: edx)
+        [8]      kind (arg0 byte)
+        [9]      status: 0 ok, 1 default, 2 module unresolved, 3 read/hash failed
+        [12:16]  rva                      (builder: [ebp+0xc])
+        [16:20]  size                     (builder: [ebp+0x10])
+        [20:24]  rva                      (builder: module address)
+        [24:28]  region size
+        [28:44]  nonce echo               (builder: *arg3)
+        [44:60]  sha256(bytes)[0:16]
+        [60:76]  sha256(bytes)[16:32]
+        [76:80]  flags
+        [80:84]  elapsed ms
+        [84:116] HMAC-SHA256(AttestKey,
+                            "RS-MC-1" + client_pub + server_pub + answer[0:84])
+    """
+    p = bytearray(116)
+    p[0:4] = MEMCHECK_MAGIC
+    struct.pack_into("<I", p, 4, seq & 0xFFFFFFFF)
+    p[8] = kind & 0xFF
+    p[9] = status & 0xFF
+    struct.pack_into("<I", p, 12, rva & 0xFFFFFFFF)
+    struct.pack_into("<I", p, 16, size & 0xFFFFFFFF)
+    struct.pack_into("<I", p, 20,
+                     (rva if module_base is None else module_base) & 0xFFFFFFFF)
+    struct.pack_into("<I", p, 24,
+                     (region or size if image_size is None else image_size) & 0xFFFFFFFF)
+    p[28:44] = bytes(nonce)[:16]
+    p[44:60] = digest[:16]
+    p[60:76] = digest[16:32]
+    struct.pack_into("<I", p, 76, flags & 0xFFFFFFFF)
+    struct.pack_into("<I", p, 80, elapsed_ms & 0xFFFFFFFF)
+    mac = hmac.new(
+        attest_key,
+        MEMCHECK_LABEL + client_pub + server_pub + bytes(p[:84]),
+        hashlib.sha256,
+    ).digest()
+    p[84:116] = mac
+    return bytes(p)
+
+
+def notice_text(plain: bytes) -> Optional[str]:
+    """Decode the server's 0x0C57 notice: u16 id, u16 len, u16 code, text."""
+    if len(plain) < 7 or struct.unpack_from("<H", plain, 0)[0] != 0x0C57:
+        return None
+    code = struct.unpack_from("<H", plain, 4)[0]
+    text = plain[6:].split(b"\0")[0].decode("latin1", "replace").rstrip()
+    return f'0x0C57 code={code} "{text}"'
+
+
 class RoreClient:
     """Client side of the Rog Shield protocol. No DLL calls."""
 
@@ -187,17 +420,32 @@ class RoreClient:
         self,
         sock: socket.socket,
         *,
-        client_key: bytes = DEFAULT_CLIENT_KEY,
-        attest_key: bytes = DEFAULT_ATTEST_KEY,
-        exe_hash: bytes = DEFAULT_EXE_HASH,
-        dll_hash: bytes = DEFAULT_DLL_HASH,
-        grf_hash: bytes = DEFAULT_GRF_HASH,
+        client_key: Optional[bytes] = None,
+        attest_key: Optional[bytes] = None,
+        exe_hash: Optional[bytes] = None,
+        dll_hash: Optional[bytes] = None,
+        grf_hash: Optional[bytes] = None,
         hwid: str = DEFAULT_HWID,
         parts: str = DEFAULT_PARTS,
         s_byte: str = DEFAULT_S,
         client_priv: Optional[bytes] = None,
-        hello48: bool = False,
+        build: Optional[rore_build.Build] = None,
+        host_exe: Optional[str] = None,
+        hello48: Optional[bool] = None,
     ) -> None:
+        if build is None and None in (client_key, attest_key, exe_hash, dll_hash, grf_hash):
+            build = build_info()
+        if build is not None:
+            client_key = client_key or build.client_key
+            attest_key = attest_key or build.attest_key
+            exe_hash = exe_hash or build.exe_hash
+            dll_hash = dll_hash or build.dll_hash
+            grf_hash = grf_hash or build.grf_hash
+        self.build = build
+        self.host_exe = host_exe
+        self.hello48 = (hello48 if hello48 is not None
+                        else bool(build is not None
+                                  and build.attest_key == P70_ATTEST_KEY))
         self.sock = sock
         self.client_key = client_key
         self.attest_key = attest_key
@@ -208,13 +456,15 @@ class RoreClient:
         self.parts = parts
         self.s_byte = s_byte
         self.client_priv = client_priv or os.urandom(32)
-        self.hello48 = hello48
         self.client_pub = b""
         self.server_pub = b""
         self.keys: Optional[Keys] = None
         self.tx_counter = 0
         self.rx_counter = 1
         self.attestation_sent = False
+        # Both relay directions may send now (heartbeat answers are produced by
+        # the s->c thread), so keep counter + frame write atomic.
+        self._tx_lock = threading.Lock()
 
     @classmethod
     def connect(cls, host: str, port: int, timeout: float = 10.0, **kwargs) -> "RoreClient":
@@ -251,7 +501,16 @@ class RoreClient:
             self.dll_hash,
             self.grf_hash,
         )
-        plain = attestation_plaintext(proof, self.hwid, self.parts, self.s_byte)
+        q_hex = "-"
+        host = self.host_exe or (str(self.build.exe) if self.build is not None else None)
+        if host:
+            try:
+                q_hex = Q.q_quote(self.server_pub, self.client_pub, host)
+            except Exception:  # noqa: BLE001 - keep the frame buildable
+                q_hex = "-"
+        plain = attestation_plaintext(
+            proof, self.hwid, self.parts, self.s_byte, q_hex=q_hex
+        )
         self.sock.sendall(seal_frame(self.keys.c2s, 0, DIR_C2S, plain))
         self.tx_counter = 1
         self.attestation_sent = True
@@ -259,8 +518,80 @@ class RoreClient:
     def send_plain(self, data: bytes) -> None:
         if self.keys is None:
             raise RuntimeError("handshake not done")
-        self.sock.sendall(seal_frame(self.keys.c2s, self.tx_counter, DIR_C2S, data))
-        self.tx_counter += 1
+        with self._tx_lock:
+            self.sock.sendall(seal_frame(self.keys.c2s, self.tx_counter, DIR_C2S, data))
+            self.tx_counter += 1
+
+    def answer_heartbeat(self, challenge: bytes) -> bytes:
+        """Answer a 0x0C54 challenge and return the 52-byte plaintext packet sent."""
+        answer = heartbeat_answer(
+            self.attest_key,
+            self.client_pub,
+            self.server_pub,
+            challenge,
+            self.exe_hash,
+            self.dll_hash,
+            self.grf_hash,
+        )
+        self.send_plain(answer)
+        return answer
+
+    def answer_unitpos(self, question_id: int, unit_id: int, nonce: bytes,
+                       elapsed_ms: int = 0) -> bytes:
+        """Answer a 0x0C58 UnitPos question and return the 100-byte packet sent."""
+        with self._tx_lock:
+            self._unitpos_counter = getattr(self, "_unitpos_counter", 0) + 1
+            counter = self._unitpos_counter
+        answer = unitpos_answer(
+            self.attest_key, self.client_pub, self.server_pub,
+            question_id, unit_id, nonce,
+            elapsed_ms=elapsed_ms, counter=counter,
+        )
+        self.send_plain(answer)
+        return answer
+
+    def answer_memcheck(self, seq: int, rva: int, size: int, nonce: bytes,
+                        kind: int = 1, elapsed_ms: int = 0,
+                        flags: int = 0x0E) -> bytes:
+        """Answer a 0x0C5A MemCheck question and return the 116-byte packet sent.
+
+        The digest is SHA-256 of the image selected by `kind` at `rva`
+        (kind=0: RoRe_Client.exe, kind=1: rog_shield.dll). The answer reports
+        that image's preferred base and SizeOfImage, so a server that rebuilds
+        the image at the reported base sees exactly the file bytes.
+
+        `flags` reports the renderer facts the official client would have:
+        ddraw loaded + a visible top-level window (0x0E). The server cannot
+        verify this from the wire - it only sees this word inside the HMAC'd
+        body - so a constant is enough; see docs/19-0C5X-PROTOCOL.md.
+        """
+        digest = b"\0" * 32
+        module_base = None
+        image_size = None
+        # Builder (rog_shield!0x93EA0): status is 0 on success, 3 when the
+        # read/hash failed, 2 when the module could not be resolved, 1 default.
+        status = 1
+        if self.build is not None:
+            try:
+                # kind 0 = the game exe, kind 1 = the shield module. Patch 57
+                # validates both the status and the digest.
+                img = self.build.exe if kind == 0 else self.build.dll
+                ci = rore_build.client_image(img)
+                digest = ci.sha256_at(rva, size)
+                module_base = ci.pe.image_base
+                image_size = ci.pe.size_image
+                status = 0
+            except Exception:  # noqa: BLE001 - fall back to zeros
+                digest = b"\0" * 32
+                status = 3
+        answer = memcheck_answer(
+            self.attest_key, self.client_pub, self.server_pub,
+            seq, rva, size, nonce, digest, kind=kind, status=status,
+            elapsed_ms=elapsed_ms, flags=flags, module_base=module_base,
+            image_size=image_size,
+        )
+        self.send_plain(answer)
+        return answer
 
     def recv_frame(self) -> bytes:
         if self.keys is None:

@@ -1,5 +1,11 @@
 # Wiki Change Log
 
+## 2026-11-25 — Added RoRe OpenKore Integration & Updated Patch-70 Relay Tools
+
+- Wrote [`servers/rore-rewrite/rog-shield/07-openkore-integration.md`](servers/rore-rewrite/rog-shield/07-openkore-integration.md) from `CleanFile` (pure-Python relay ↔ OpenKore, `RagexeRE_2021_11_03.pm`, `charfix.pl`, 16 `recvpackets_rore.txt` overrides, offline test commands, and troubleshooting — viewer excluded).
+- Synced Patch-70 `rore_build.py`, `rore_proto.py`, `rore_proxy3.py`, `test_build.py`, `test_default_build.py` into `servers/rore-rewrite/tools/python/` and copied OpenKore modules (`Send/Receive RagexeRE_2021_11_03.pm`, `recvpackets_rore.txt`, `charfix.pl`) into `servers/rore-rewrite/tools/openkore/`.
+- Updated `INDEX.md`, `servers/rore-rewrite/README.md`, and `servers/rore-rewrite/tools/README.md`.
+
 ## 2026-11-25 — Added Rune Classic OpenKore XKore 0 Integration & Modules
 
 - Consolidated `OPENKORE-INTEGRATION.md`, `REPRODUCE.md` (table generator + soak criteria), and `TROUBLESHOOTING.md` (Login/Char/Map/Diagnostic flow, excluding viewer/roBrowser) into [`servers/rune-classic/gepard/02-openkore-integration.md`](servers/rune-classic/gepard/02-openkore-integration.md).

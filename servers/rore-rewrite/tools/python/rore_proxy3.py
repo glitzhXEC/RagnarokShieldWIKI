@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import os
 import socket
 import struct
 import threading
@@ -26,9 +27,30 @@ ROLE_LOGIN = 0
 ROLE_CHAR = 1
 ROLE_MAP = 2
 ROLE_NAMES = ("login", "char", "map")
+# Answer the 0x0C5A MemCheck question (RSMC). On by default: the layout below
+# was verified against the live server on 2026-11-16 (seq at [4:8], flags 0x0E)
+# and the answers are accepted with no notice. Set RORE_ANSWER_MEMCHECK=0 to
+# disable.
+ANSWER_MEMCHECK = os.environ.get("RORE_ANSWER_MEMCHECK", "1") != "0"
+# Renderer facts reported in the MemCheck answer.
+#   bit 0 0x01 = d3d9.dll loaded   (client Graphics API = DirectX 9)
+#   bit 1 0x02 = ddraw.dll loaded  (client Graphics API = DirectX 7)
+#   bit 2 0x04 = a visible window of the game process exists
+#   bit 3 0x08 = that window is minimized (IsIconic)
+# Baseline is 0x0E (ddraw + window): the value verified live 5/5 with no notice.
+# Use 0x0D for a DirectX 9 client (d3d9 instead of ddraw); only the 0x0C window
+# bits matter to the server's headless check, but keep the claim consistent.
+# Constant on purpose: the server only sees this word inside the HMAC'd body and
+# cannot inspect this machine, so no real window is needed here.
+MEMCHECK_FLAGS = int(os.environ.get("RORE_MEMCHECK_FLAGS", "0x0E"), 16)
 KNOWN_PORTS = {22592: ROLE_CHAR, 28313: ROLE_CHAR, 23684: ROLE_MAP}
 LOCAL_PORTS = {ROLE_LOGIN: 6910, ROLE_CHAR: 6911, ROLE_MAP: 6912}
 FRAME_LOG = Path(__file__).resolve().parents[2] / "logs" / "frames.log"
+FRAME_LOG_C2S = Path(__file__).resolve().parents[2] / "logs" / "frames_c2s.log"
+# Full hex of every 0x0C5B (LiveProof) frame.  frames.log truncates to 240 B,
+# which is shorter than a LiveProof blob (up to 0x1C + 0x200 bytes).
+LIVEPROOF_LOG = Path(__file__).resolve().parents[2] / "logs" / "liveproof.log"
+SHIELD_CONTROL = set(range(0x0C50, 0x0C66))
 
 
 def log(msg: str) -> None:
@@ -55,6 +77,7 @@ class Proxy3:
         hwid: str,
         parts: str,
         s_byte: str,
+        build: object | None = None,
         recvpackets: dict[int, int] | None = None,
         target_timeout: float = 15.0,
     ) -> None:
@@ -65,6 +88,7 @@ class Proxy3:
         }
         self.local_ports = local_ports
         self.attest_key = attest_key
+        self.build = build
         self.client_priv = client_priv
         self.hwid = hwid
         self.parts = parts
@@ -186,6 +210,7 @@ class Proxy3:
                 host,
                 target.port,
                 attest_key=self.attest_key,
+                build=self.build,
                 hwid=self.hwid,
                 parts=self.parts,
                 s_byte=self.s_byte,
@@ -219,6 +244,11 @@ class Proxy3:
                 if not data:
                     break
                 session.send_plain(data)
+                try:
+                    with FRAME_LOG_C2S.open("a", encoding="utf-8") as fh:
+                        fh.write(f"{time.time():.3f} {len(data)} {data[:240].hex()}\n")
+                except OSError:
+                    pass
                 log(f"c->s plain={len(data)} tx={session.tx_counter - 1}")
         except Exception as e:  # noqa: BLE001
             log(f"c->s stopped: {e!r}")
@@ -230,6 +260,13 @@ class Proxy3:
                 pass
 
     def _s2c(self, role: int, client: socket.socket, session: R.RoreClient, stop: threading.Event) -> None:
+        # RoRe sends one 0x0091 right after map login to place the character;
+        # translate_map turns that one into an accept-enter for OpenKore. A
+        # later 0x0091 is a real warp (portal, teleport): pass it through so
+        # the bot and the browser viewer both see the map change. Translating
+        # warps too hid the new map from both (viewer stuck on the old map).
+        connected_at = time.time()
+        login_0091_done = False
         try:
             while not stop.is_set():
                 try:
@@ -239,8 +276,95 @@ class Proxy3:
                     continue
                 if not plain:
                     continue
+                notice = R.notice_text(plain)
+                if notice:
+                    log(f"{ROLE_NAMES[role]} server notice {notice}")
+                # Transport heartbeat. The server sends a 16-byte challenge in
+                # 0x0C54 and drops the session ("no heartbeat answer in time",
+                # 0x0C57) when no 52-byte "RSHB" answer arrives. Answer before
+                # any rewriting/filtering: this is a pure transport keepalive.
+                if len(plain) == 20 and struct.unpack_from("<H", plain, 0)[0] == 0x0C54:
+                    challenge = plain[4:20]
+                    try:
+                        answer = session.answer_heartbeat(challenge)
+                        log(
+                            f"{ROLE_NAMES[role]} heartbeat 0x0C54 answered "
+                            f"(challenge={challenge.hex()} answer={answer.hex()})"
+                        )
+                    except Exception as e:  # noqa: BLE001
+                        log(f"{ROLE_NAMES[role]} heartbeat answer failed: {e!r}")
+                # UnitPos question 0x0C58 (28 B). The server asks where a unit is
+                # and kicks the connection when 5 questions in a row are never
+                # answered (0x0C57 code 17). Answer before rewriting/filtering.
+                question = R.parse_question(plain)
+                if question is not None:
+                    qid, unit, nonce = question
+                    try:
+                        ans = session.answer_unitpos(qid, unit, nonce)
+                        log(
+                            f"{ROLE_NAMES[role]} unitpos 0x0C58 answered "
+                            f"q={qid} unit={unit} nonce={nonce.hex()} "
+                            f"answer={ans[:8].hex()}.."
+                        )
+                    except Exception as e:  # noqa: BLE001
+                        log(f"{ROLE_NAMES[role]} unitpos answer failed: {e!r}")
+                # MemCheck question 0x0C5A (36 B): the server asks for the
+                # client's memory at an RVA and expects a raw "RSMC" answer.
+                # The exe has no DYNAMICBASE, so file bytes == memory bytes and
+                # the hash is truthful. Verified live: seq must sit at [4:8] and
+                # flags=0x0E, otherwise the server reports
+                #   0x0C57 code 11 "memcheck answer to no challenge" or
+                #   0x0C57 code 13 "memcheck: no renderer present".
+                if ANSWER_MEMCHECK:
+                    mem = R.parse_memcheck(plain)
+                    if mem is not None:
+                        seq, kind, rva, size, nonce = mem
+                        t0 = time.time()
+                        try:
+                            ans = session.answer_memcheck(seq, rva, size, nonce, kind=kind,
+                                                          elapsed_ms=int((time.time() - t0) * 1000),
+                                                          flags=MEMCHECK_FLAGS)
+                            log(
+                                f"{ROLE_NAMES[role]} memcheck 0x0C5A answered "
+                                f"seq={seq} kind={kind} status={ans[9]} "
+                                f"rva=0x{rva:X} size=0x{size:X} "
+                                f"base=0x{int.from_bytes(ans[20:24], 'little'):X} "
+                                f"nonce={nonce.hex()} answer={ans[:8].hex()}.."
+                            )
+                        except Exception as e:  # noqa: BLE001
+                            log(f"{ROLE_NAMES[role]} memcheck answer failed: {e!r}")
+                # Shield control frames 0x0C50..0x0C65 live below the RO packet
+                # layer.  The known questions above were answered already; do
+                # not forward the rest to OpenKore (0x0C52 etc. show up there as
+                # "Unknown switch").  Capture 0x0C5B in full before dropping it:
+                # frames.log truncates at 240 B, but a LiveProof blob can reach
+                # 0x1C + 0x200 = 540 B.
+                pid = struct.unpack_from("<H", plain, 0)[0] if len(plain) >= 2 else -1
+                if pid == 0x0C5B:
+                    try:
+                        LIVEPROOF_LOG.parent.mkdir(parents=True, exist_ok=True)
+                        with LIVEPROOF_LOG.open("a", encoding="utf-8") as fh:
+                            fh.write(f"{time.time():.3f} {len(plain)} {plain.hex()}\n")
+                        log(
+                            f"{ROLE_NAMES[role]} liveproof 0x0C5B captured "
+                            f"(len={len(plain)}; not answered yet)"
+                        )
+                    except OSError as e:  # noqa: BLE001
+                        log(f"{ROLE_NAMES[role]} liveproof capture failed: {e!r}")
+                    continue
+                if pid in SHIELD_CONTROL:
+                    log(f"{ROLE_NAMES[role]} shield control 0x{pid:04X} dropped")
+                    continue
                 plain = self.rewrite(role, plain)
-                plain = self.translate_map(role, plain)
+                is_0091 = (role == ROLE_MAP and len(plain) >= 2
+                           and struct.unpack_from("<H", plain, 0)[0] == 0x0091)
+                if is_0091 and (login_0091_done or time.time() - connected_at > 10):
+                    login_0091_done = True
+                    log("passed 0x0091 through (map change)")
+                else:
+                    if is_0091:
+                        login_0091_done = True
+                    plain = self.translate_map(role, plain)
                 plain = self.filter_packet(plain)
                 if plain is None:
                     log("skip non-RO/control frame")
@@ -248,7 +372,7 @@ class Proxy3:
                 client.sendall(plain)
                 try:
                     with FRAME_LOG.open("a", encoding="utf-8") as fh:
-                        fh.write(f"{time.time():.3f} {len(plain)} {plain[:32].hex()}\n")
+                        fh.write(f"{time.time():.3f} {len(plain)} {plain[:240].hex()}\n")
                 except OSError:
                     pass
                 log(f"s->c plain={len(plain)} rx={session.rx_counter - 1}")
@@ -307,7 +431,10 @@ def main() -> int:
     ap.add_argument("--login-upstream", required=True, help="host:22093")
     ap.add_argument("--char-upstream", help="fallback host:port (learned from 0x0AC4)")
     ap.add_argument("--map-upstream", help="fallback host:port (learned from 0x0AC5)")
-    ap.add_argument("--dll", help="optional rog_shield.dll for AttestKey tables")
+    ap.add_argument("--dll", help="rog_shield.dll of the installed client "
+                                  "(default: <root>/RoRe_v6/rog_shield.dll)")
+    ap.add_argument("--game-dir", help="game folder with rog_shield.dll, "
+                                       "RoRe_Client.exe and rog_shield.grf")
     ap.add_argument("--client-priv", help="hex ephemeral private (test only)")
     ap.add_argument("--hwid", default=R.DEFAULT_HWID)
     ap.add_argument("--parts", default=R.DEFAULT_PARTS)
@@ -328,13 +455,13 @@ def main() -> int:
     char = target_from(args.char_upstream)
     map_ = target_from(args.map_upstream)
 
-    if args.dll:
-        # Reuse the extractor from rore_proxy.py (same table logic).
-        from rore_proxy import read_attest_key
-
-        attest_key = read_attest_key(args.dll)
-    else:
-        attest_key = R.DEFAULT_ATTEST_KEY
+    # Every per-build value comes from the installed client, so a shield patch
+    # only needs the game files replaced (no code change here).
+    build = R.build_info(game_dir=args.game_dir, dll=args.dll)
+    log(f"build: {build.summary()}")
+    attest_key = build.attest_key
+    if ANSWER_MEMCHECK:
+        log(f"memcheck: answering, flags=0x{MEMCHECK_FLAGS:02X}")
 
     client_priv = bytes.fromhex(args.client_priv) if args.client_priv else None
     recvpackets = None
@@ -358,6 +485,7 @@ def main() -> int:
             ROLE_MAP: args.listen_map,
         },
         attest_key=attest_key,
+        build=build,
         client_priv=client_priv,
         hwid=args.hwid,
         parts=args.parts,

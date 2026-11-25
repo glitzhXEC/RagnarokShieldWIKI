@@ -16,6 +16,7 @@
 | Anti-Cheat, BotWatch W1–W15, Input Hooks & Forensics | [`rog-shield/04-anti-cheat-and-forensics.md`](rog-shield/04-anti-cheat-and-forensics.md) |
 | Static Inspection Playbook (for Future Patches) | [`rog-shield/05-static-inspection-playbook.md`](rog-shield/05-static-inspection-playbook.md) |
 | Corrections & Known Pitfalls | [`rog-shield/06-corrections-and-pitfalls.md`](rog-shield/06-corrections-and-pitfalls.md) |
+| **OpenKore Integration & Troubleshooting** (Pure-Python Relay ↔ OpenKore, No Viewer) | [`rog-shield/07-openkore-integration.md`](rog-shield/07-openkore-integration.md) |
 | GRF v2/v3 Decryption (`data.grf` + `retro_*.grf` + `grftool`) | [`grf/grf-decryption.md`](grf/grf-decryption.md) |
 | Curated Real Tools Catalog | [`tools/README.md`](tools/README.md) |
 

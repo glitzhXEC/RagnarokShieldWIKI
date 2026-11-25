@@ -11,8 +11,10 @@
 | Script | Purpose | Example Command |
 |---|---|---|
 | `protocol_ref.py` | Authoritative pure-Python reference: X25519, HKDF-Expand (`0x01`), ChaCha20-Poly1305, AttestKey mode 1/2, 175 B proof, KAT self-test | `python python\protocol_ref.py` |
-| `rore_proto.py` | Production pure-Python client protocol (no DLL): handshake, record layer, attestation, `RSHB`/`RSUP`/`RSMC` | `python python\rore_proto.py --selftest` |
-| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (login/char/map IP rewrite + `0x0C5x` answers + `0x0091`/`0x0B18` handling) | Used with OpenKore / viewer stack |
+| `rore_build.py` | **Patch 70 auto-derivation loader** (`AttestKey` mode 1/2, `RSDHASH1`, `exe`/`grf` hashes from `RoRe_v6/`) | `python python\rore_build.py --game-dir <RoRe_v6>` |
+| `rore_proto.py` | Production pure-Python client protocol (no DLL, **Patch 70**): 48 B `RSHS2`, record layer, attestation + `\|q=`, `RSHB`/`RSUP`/`RSMC` | `python python\rore_proto.py --selftest` |
+| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (6910/6911/6912 IP rewrite + `0x0C5x` answers + `0x0091`/`0x0B18` handling) | Used with OpenKore (`07-openkore-integration.md`) |
+| `test_build.py` / `test_default_build.py` | Offline local fake-server test suite verifying Patch 70 (`RSHS2` + `\|q=` + proof) & legacy Patch 57 | `python python\test_build.py --game-dir <RoRe_v6> --expect patch70` |
 | `patch70_q.py` | **Patch 70 `\|q=` implementation** — all 12 HMAC variants + `RoRe_Client.exe` slice `B` (16/16 B + 24/24 q selftest) | `python python\patch70_q.py --selftest` |
 | `patch70_attest.py` | Patch 70 attestation frame builder (`\|q=`, `\|sv=1`, `\|pramool=1`) + `RSHS2` 48 B hello | `python python\patch70_attest.py` |
 | `loopback_patch70.py` | Full offline Patch 70 loopback test (48 B hello + attestation + `\|q=` + fake `0x0064`/`0x083E`, localhost only) | `python python\loopback_patch70.py` |
@@ -83,3 +85,18 @@ Self-contained .NET C# tool (`Program.cs`, `grftool.csproj`, `rore_grf_key.bin`,
 - Supports GRF v2 (`Master of Magic`) and GRF v3 (`Event Horizon`, 64-bit offsets).
 - Implements Gravity keyless DES (`data.grf`) and GRF Editor keyed PRGA (`retro_*.grf` using `rore_grf_key.bin` from `cps.dll+0x296A4`).
 - Full command reference: [`../grf/grf-decryption.md`](../grf/grf-decryption.md).
+
+---
+
+## 5. OpenKore Modules (`openkore/`)
+
+Ready-to-copy RoRe OpenKore files (no viewer/roBrowser dependencies):
+
+| File | Target Path in OpenKore | Purpose |
+|---|---|---|
+| [`openkore/Receive/kRO/RagexeRE_2021_11_03.pm`](openkore/Receive/kRO/RagexeRE_2021_11_03.pm) | `src/Network/Receive/kRO/RagexeRE_2021_11_03.pm` | `0C5x`/`0C57`/`0B04` handlers, `09FF`/`09FD` entry-11 actor layouts, 300 s `0x083E` retry |
+| [`openkore/Send/kRO/RagexeRE_2021_11_03.pm`](openkore/Send/kRO/RagexeRE_2021_11_03.pm) | `src/Network/Send/kRO/RagexeRE_2021_11_03.pm` | 23 B `0x0436`, 8 B `0x0AF5`/`0x0825`, `0x0B6D`, `0x0118` |
+| [`openkore/recvpackets_rore.txt`](openkore/recvpackets_rore.txt) | `tables/kRO/recvpackets_rore.txt` | kRO `2021-11-03` base + 16 RoRe overrides |
+| [`openkore/charfix.pl`](openkore/charfix.pl) | `plugins/charfix/charfix.pl` | Pre-creates `$char`, re-sends `0x007D`, relaxes watchdogs (`86400`), sends 10 s `0x0360` tick |
+
+Full integration guide: [`../rog-shield/07-openkore-integration.md`](../rog-shield/07-openkore-integration.md).
