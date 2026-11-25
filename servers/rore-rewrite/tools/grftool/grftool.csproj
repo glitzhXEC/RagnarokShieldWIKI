@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>grftool</AssemblyName>
+    <RootNamespace>grftool</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="grf"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\grf.dll</HintPath></Reference>
+    <Reference Include="tokeilibrary"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\tokeilibrary.dll</HintPath></Reference>
+    <Reference Include="utilities"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\utilities.dll</HintPath></Reference>
+    <Reference Include="zlib.net"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\zlib.net.dll</HintPath></Reference>
+    <Reference Include="encryption"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\encryption.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
