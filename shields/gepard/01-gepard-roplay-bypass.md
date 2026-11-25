@@ -18,7 +18,7 @@ When a Gepard-protected server also supports **RoPlay** (or another official web
 
 ## 2. The Two Server-Side Gepard-RoPlay Bypass Variants
 
-Extracted verbatim from `Core/roplay_server` — see clean reference snippet [`ref/roplay-gepard-bypass-extract.js`](ref/roplay-gepard-bypass-extract.js).
+Extracted verbatim from `Core/roplay_server` — see clean ~120-line extract [`ref/roplay-gepard-bypass-extract.js`](ref/roplay-gepard-bypass-extract.js) (or full original snapshot [`ref/RoPlay.js`](ref/RoPlay.js) for future patch diffing).
 
 ### `0x4753` (`SC_GEPARD_INIT`, 36 bytes — Server → Client)
 Sent by the Login server in reply to the initial `0x0064`:

@@ -1,5 +1,9 @@
 # Wiki Change Log
 
+## 2026-11-25 — Archived Full `RoPlay.js` Reference Snapshot
+
+- Added full original `RoPlay.js` snapshot to [`shields/gepard/ref/RoPlay.js`](shields/gepard/ref/RoPlay.js) alongside the clean extract for future patch diffing.
+
 ## 2026-11-25 — Added Clean Gepard Bypass JS Extract & Decoded `0x4753`
 
 - Extracted ~120-line verbatim reference [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) from `testbypass.js` (confirmed identical code to minified `RoPlay.js`, excluding 16+ MB of unrelated roBrowser code).

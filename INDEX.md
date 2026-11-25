@@ -21,7 +21,8 @@ Cross-server architectures and reusable methodologies that apply to multiple pri
 | Shield | Page | Summary |
 |---|---|---|
 | **Gepard Shield** | [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) | Why `gepard.dll` isn't needed on RoPlay-enabled servers, decoded `0x4753` (`SC_GEPARD_INIT`), Classic 66 B vs Modern 8 B `0x0825` + `gepardRoplayHashChallenge`, `0x0AF5`, and 6-step probe checklist |
-| **Gepard Ref** | [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) | Clean ~120-line verbatim JS extract of `Core/roplay_server` & packet builders (no 16 MB roBrowser bloat) |
+| **Gepard Ref** | [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) | Clean ~120-line verbatim JS extract of `Core/roplay_server` & packet builders |
+| **Gepard Raw Snapshot** | [`shields/gepard/ref/RoPlay.js`](shields/gepard/ref/RoPlay.js) | Full original minified `RoPlay.js` snapshot (~11.7 MB) archived for future patch diffing |
 
 ---
 
