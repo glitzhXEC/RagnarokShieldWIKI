@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-11-26 — Added Eternal-Origin `PlayGuard.dll` (`0x556x`) & `Hwban-V3` Static Architecture Page
+
+- Independently verified all new `Eternal-Origin` claims directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (`Rag.exe`, `PlayGuard.dll`, `map_cache.grf`) without running research scripts:
+  - Confirmed `Rag.exe` Debug Directory `TimeDateStamp = 1752109607` (`2025-07-10 01:06:47 UTC`) + `Release V142 C++20\Ragexe.pdb` → **Ragexe RE `2025-07-16` (`PACKETVER 20250716`)**.
+  - Confirmed all 8 `0x556x` opcode getters (`0x70594D20..0x70594FC0`), `0x5560` 209 B (`0xD1`) preauth/HWID builder (`0x70527700`, `action=report_only` flag at `+0xD0`, `PlayGuard.dll` SHA-256 at `0x7052908F`), `0x5565` 8 B (`0x705666F4`), `0x5568` 196 B (`0x7058106F`), and confirmed **no RO game-packet encryption** (`pkt_session_key` at `0x706DBE80` has only 10 xrefs; `BCryptEncrypt` is only called at `0x705B3193` for `moniter.enc`).
+  - Confirmed `PG-C=` 40×7 substitution table (`0x7074EF80..0x7074F0C0`, no HWID), `moniter_ws`/`moniter_shot` (`168.222.60.37:8080`, server-on-demand), and `map_cache.grf` `_DllMain@12` (`0x10005520` → startup worker `0x10004F10` → 4×32 B HWID → `168.222.20.58:8080`).
+- Created [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) and updated [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-26 — Added Known-Plaintext GRF Keystream Attack to Eternal-Origin Case Study
 
 - Independently verified the GRF Editor PRGA keystream-reuse attack (`i0 = size_decompressed & 0xFF`) directly on live `ro-patch.grf` + `data.grf` (`bar_01.rsm` recompressed with `zlib level=6, memLevel=2` → `ks79` SHA-256 `9c6b8149..2cfe2a` → `data\clientinfo.xml` decrypted to `<no_free_server></no_free_server>` stub, 18/18 aligned entries PASS).

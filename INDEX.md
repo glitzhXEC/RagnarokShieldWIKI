@@ -69,6 +69,7 @@ Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` 
 
 | Category | Page | Summary |
 |---|---|---|
-| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory, endpoints (`168.222.60.40:6900`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`) |
-| **GRF Case Study** | [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md) | Plain zlib (`ro-patch`/`ro-main`) vs WinLicense-blocked GRF Editor PRGA (`data.grf`/`ro-style.grf`, CRC `0x25F7D264`), disguised `map_cache.grf`, `rag.dat` decode, cross-server comparison, and solved `0x5564 → 0x5567` GRF hash challenge |
+| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory (`PACKETVER 20250716`), endpoints (`168.222.60.40:6900`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`) |
+| **PlayGuard & Hwban** | [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) | `PACKETVER 20250716` proof, `0x5560..0x5568` side-channel layouts (`0x5560` 209 B, `0x5562` session key, `0x5565`/`0x5568`), no RO packet encryption, `PG-C=` table, `moniter_ws`/`moniter_shot`, and `map_cache.grf` startup worker |
+| **GRF Case Study** | [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md) | Plain zlib (`ro-patch`/`ro-main`) vs WinLicense-blocked GRF Editor PRGA (`data.grf`/`ro-style.grf`, CRC `0x25F7D264`), known-plaintext keystream attack, disguised `map_cache.grf`, `rag.dat` decode, and solved `0x5564 → 0x5567` GRF hash challenge |
 | **Tools** | [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md) | Curated offline tools (`grf_table.py`, `eo_grfhash.py`) |
