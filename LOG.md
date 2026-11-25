@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-11-26 — Added Eternal-Origin GRF Case Study & PlayGuard GRF Hash Challenge
+
+- Audited live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` directly (PE/GRF/hash/zlib checks):
+  - Solved `rag.dat` (`zlib.decompress(raw[10:], 15)` → `patch_id = 0x15` = 21).
+  - Confirmed `ro-patch.grf` (1,452 files, plaintext `data\bind_ip.xml` → `168.222.60.40:6900`) and `ro-main.grf` (28,294 files) are plain zlib, while both `data.grf` (222,554 files) and `ro-style.grf` (426,571 files) share GRF Editor PRGA `__encryption.info` CRC `0x25F7D264` (key inside WinLicense/Themida `.nemo` VM in `Rag.exe`, no `cps.dll`).
+  - Verified `eo_grfhash.py` (`0x5564 → 0x5567` 138 B reply) byte-for-byte against live files (5/5 PASS).
+- Created `servers/eternal-origin/` (`README.md`, `grf/grf-case-study.md`, `tools/README.md`, `tools/python/grf_table.py`, `tools/python/eo_grfhash.py`) and updated root `README.md` and `INDEX.md`.
+
 ## 2026-11-25 — Added RoRe OpenKore Integration & Updated Patch-70 Relay Tools
 
 - Wrote [`servers/rore-rewrite/rog-shield/07-openkore-integration.md`](servers/rore-rewrite/rog-shield/07-openkore-integration.md) from `CleanFile` (pure-Python relay ↔ OpenKore, `RagexeRE_2021_11_03.pm`, `charfix.pl`, 16 `recvpackets_rore.txt` overrides, offline test commands, and troubleshooting — viewer excluded).

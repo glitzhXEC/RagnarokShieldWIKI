@@ -60,3 +60,15 @@ Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-1
 | **OpenKore XKore 0** | [`servers/rune-classic/gepard/02-openkore-integration.md`](servers/rune-classic/gepard/02-openkore-integration.md) | `kRO_RuneRO` modules, 3 core hooks, `recvpackets_rune.txt` generator, `servers.txt`/`config.txt`, soak criteria, and symptom-first troubleshooting |
 | **GRF** | [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) | GRF v2 raw table parsing, static S-box recovery from `cps.dll+0x296A4` (no memory dump needed), RC4-PRGA (`i0 = size_decompressed & 0xFF`), CP949/CP874 rules, `.craft` format, `grftool` usage |
 | **Tools** | [`servers/rune-classic/tools/README.md`](servers/rune-classic/tools/README.md) | Curated Rune Classic `grftool/` (`.NET 10` source + `rune_grf_sbox.bin`) and `openkore/` (`RuneRO.pm` modules + `recvpackets_rune.txt`) |
+
+---
+
+## Server: Eternal-Origin (`servers/eternal-origin/`)
+
+Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (2026-11-26, `rag.dat patch_id = 21`).
+
+| Category | Page | Summary |
+|---|---|---|
+| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory, endpoints (`168.222.60.40:6900`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`) |
+| **GRF Case Study** | [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md) | Plain zlib (`ro-patch`/`ro-main`) vs WinLicense-blocked GRF Editor PRGA (`data.grf`/`ro-style.grf`, CRC `0x25F7D264`), disguised `map_cache.grf`, `rag.dat` decode, cross-server comparison, and solved `0x5564 → 0x5567` GRF hash challenge |
+| **Tools** | [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md) | Curated offline tools (`grf_table.py`, `eo_grfhash.py`) |
