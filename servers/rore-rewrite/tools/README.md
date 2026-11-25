@@ -71,7 +71,7 @@ cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxil
 
 ## 3. Native C Protocol Port (`native/`)
 
-Self-contained zero-dependency C implementation (`rore_proto.c`, `rore_proto.h`, `rore_proto_cli.c`, `build.bat`, `README.md`):
+Self-contained zero-dependency C implementation (`rore_proto.c`, `rore_proto.h`, `rore_proto_cli.c`, `build.bat`, [`native/README.md`](native/README.md)):
 - Implements X25519, SHA-256, HMAC-SHA256, RFC 8439 ChaCha20-Poly1305, HKDF-Expand, AttestKey mode 1/2, `RSDHASH1` self-hash, and `RSHB`/`RSUP`/`RSMC` builders.
 - **Note:** Currently at **Patch 57** parity (needs Patch 70 48 B `RSHS2` hello + `|sv=1` + `|q=` ported before live use).
 
@@ -79,7 +79,7 @@ Self-contained zero-dependency C implementation (`rore_proto.c`, `rore_proto.h`,
 
 ## 4. GRF Tool (`grftool/`)
 
-Self-contained .NET C# tool (`Program.cs`, `grftool.csproj`, `rore_grf_key.bin`, `GRF-V3-NOTES.md`):
+Self-contained .NET C# tool (`Program.cs`, `grftool.csproj`, `rore_grf_key.bin`, [`grftool/GRF-V3-NOTES.md`](grftool/GRF-V3-NOTES.md)):
 - Supports GRF v2 (`Master of Magic`) and GRF v3 (`Event Horizon`, 64-bit offsets).
 - Implements Gravity keyless DES (`data.grf`) and GRF Editor keyed PRGA (`retro_*.grf` using `rore_grf_key.bin` from `cps.dll+0x296A4`).
 - Full command reference: [`../grf/grf-decryption.md`](../grf/grf-decryption.md).
