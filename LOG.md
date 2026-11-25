@@ -1,5 +1,24 @@
 # Wiki Change Log
 
+## 2026-11-25 — Added Clean Gepard Bypass JS Extract & Decoded `0x4753`
+
+- Extracted ~120-line verbatim reference [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) from `testbypass.js` (confirmed identical code to minified `RoPlay.js`, excluding 16+ MB of unrelated roBrowser code).
+- Decoded full 36-byte `0x4753` (`SC_GEPARD_INIT`) field layout in [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) and updated `INDEX.md` and `servers/rune-classic/gepard/01-protocol-and-gates.md`.
+
+## 2026-11-25 — Added Shared Gepard Bypass Guide & Rune Classic Protocol
+
+- Created shared cross-server layer [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) explaining why `gepard.dll` is not needed on RoPlay-enabled Gepard servers, documenting both Classic 66 B and Modern 8 B `0x0825` variants + `gepardRoplayHashChallenge` from `Core/roplay_server` (`Leak/testbypass.js`), and a 6-step probe checklist for future Gepard servers.
+- Created server-specific [`servers/rune-classic/gepard/01-protocol-and-gates.md`](servers/rune-classic/gepard/01-protocol-and-gates.md) covering Rune Classic's endpoints, Login/Char/Map gates, PIN scramble, 23 B `0x0436`, 88 B `0x0B18`, `recvpackets` overrides, and pitfalls (excluding roBrowser/viewer content).
+- Updated `README.md`, `INDEX.md`, and `servers/rune-classic/README.md`.
+
+## 2026-11-25 — Added Server `rune-classic` (GRF Decryption — Verified Live)
+
+- Verified live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (`data.grf`, `patch.grf`, `gepard.grf`, `cps.dll`, `DATA.INI`, `Rune.dat = 32`) directly in Python without trusting old notes:
+  - **New static key finding:** `Rune-Ro\cps.dll` at offset `0x296A4` (260 bytes, `*47` obfuscation) yields the exact 256-byte `rune_grf_sbox.bin` (`SHA-256 = 5ADE9471..0077BB`), eliminating the old 802 MB memory-dump requirement.
+  - Confirmed RC4-PRGA (`i0 = size_decompressed & 0xFF, j0 = 0`) + zlib passes 40/40 random entries + named spot checks on `data.grf` (`207,446` files) and `patch.grf` (`463` files), and `gepard.grf` (`594` files) is plain zlib.
+- Created `servers/rune-classic/` (`README.md`, `grf/grf-decryption.md`, `tools/README.md`, `tools/grftool/`).
+- Updated root `README.md` and `INDEX.md`.
+
 ## 2026-11-25 — Direct Binary Audit of Live `C:\Users\glitz\OneDrive\Desktop\RoRe_v6`
 
 - Inspected live `RoRe_v6` directly (raw PE/Capstone/header/key checks, no helper scripts):

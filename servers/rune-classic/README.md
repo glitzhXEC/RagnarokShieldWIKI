@@ -1,0 +1,43 @@
+# Rune Classic (`rune-classic`)
+
+> **Target:** Rune Classic (`Rune-Ro`, `rune-ro.exe` + `gepard.dll` + `cps.dll`)
+> **Verified Against Live Folder:** `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-25, `Rune.dat` patch counter = `32`)
+> **Scope:** GRF v2 decryption (`PROVEN`) and Gepard/RoPlay protocol bypass (`PROVEN`, roBrowser/viewer material excluded).
+
+---
+
+## 1. Quick Navigation
+
+| Topic | Page |
+|---|---|
+| **Shared Gepard Methodology** (why `gepard.dll` isn't needed on RoPlay-enabled servers) | [`../../shields/gepard/01-gepard-roplay-bypass.md`](../../shields/gepard/01-gepard-roplay-bypass.md) |
+| **Rune Classic Protocol & Gates** (`0x4753`, `0x0825`, PIN `0x08B9/0x08B8`, 23 B `0x0436`, 88 B `0x0B18`, `recvpackets`) | [`gepard/01-protocol-and-gates.md`](gepard/01-protocol-and-gates.md) |
+| GRF v2 Decryption, `cps.dll+0x296A4` Key Extraction, RC4-PRGA & `.craft` Format | [`grf/grf-decryption.md`](grf/grf-decryption.md) |
+| Curated Real GRF Tools (`grftool` + `rune_grf_sbox.bin`) | [`tools/README.md`](tools/README.md) |
+
+---
+
+## 2. Live Client File Identity (Verified 2026-11-25)
+
+| File | Size | Notes |
+|---|---:|---|
+| `data.grf` | `3,934,000,319 B` | GRF v2 (`207,446` files), **RC4-PRGA encrypted + zlib** |
+| `patch.grf` | `15,677,810 B` | GRF v2 (`463` files), **RC4-PRGA encrypted + zlib** |
+| `gepard.grf` | `25,774,137 B` | GRF v2 (`594` files), **plain zlib (unencrypted)** |
+| `cps.dll` | `176,128 B` | SHA-256 `2df4d0f804573f6d…`; holds the 260-byte obfuscated GRF S-box at **`0x296A4`** |
+| `DATA.INI` | `8 B` | `[Data]` only (load order `patch.grf` → `gepard.grf` → `data.grf` is hardcoded in client) |
+| `Rune.dat` | `4 B` | `u32le = 32` (`20 00 00 00`, current patch counter) |
+| `rune-ro.exe` | `32,392,192 B` | Packed client (payload in `.rsrc`) |
+| `gepard.dll` | `28,952,568 B` | Gepard Shield (VMProtect `.vmp0`/`.vmp2`) |
+
+---
+
+## 3. Research Status Matrix
+
+| Subsystem | Status | Notes |
+|---|---|---|
+| GRF v2 File Table & Raw CP949 Indexing | `PROVEN (Offline)` | All 3 GRFs parsed cleanly without `GRF.dll` UTF-8 collisions |
+| GRF Key Recovery (`cps.dll+0x296A4`) | `PROVEN (Offline)` | Static extraction from `cps.dll` matches `rune_grf_sbox.bin` byte-for-byte (no memory dump needed) |
+| GRF Entry Decryption (RC4-PRGA + zlib) | `PROVEN (Offline)` | 40/40 random + named spot-checks PASS on `data.grf`, `patch.grf`, `gepard.grf` |
+| `.craft` Patch Container (`AES-256-CBC`) | `PROVEN (Offline)` | Decrypted via PBKDF2-HMAC-SHA1 (`Rune Patcher.exe`); carries loose Lua/UI files, not GRF keys |
+| Gepard Bypass & Protocol (`0x0825` / `0x0AF5`) | `PROVEN (Live)` | Modern 8 B `0x0825` (`hash=0`) on Login/Map, never on Char; 23 B `0x0436`; 88 B `0x0B18` |

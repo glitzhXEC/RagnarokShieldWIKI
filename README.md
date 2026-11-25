@@ -21,13 +21,20 @@ RagnarokShieldWIKI/
 ├── SCHEMA.md                  # Wiki rules, evidence levels, and templates for AI agents
 ├── INDEX.md                   # Master catalog of all pages and tools
 ├── LOG.md                     # Chronological changelog of wiki ingests/updates
+├── shields/                   # Cross-server reusable shield architectures & methodologies
+│   └── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
 └── servers/
-    └── rore-rewrite/          # RoRe : Rewrite The Story (RoRe_v6 + rog_shield.dll)
-        ├── README.md          # Server overview, build timeline, quick commands
-        ├── rog-shield/        # Protocol, attestation, 0x0C5x, anti-cheat, playbook, corrections
-        │   └── patches/       # Per-patch deltas (Baseline 9e480bbd, Patch 42, 57, 70)
-        ├── grf/               # GRF v2/v3 structure, Gravity DES, GRF Editor PRGA + key
-        └── tools/             # Curated working Python scripts, C probes, native C port, grftool
+    ├── rore-rewrite/          # RoRe : Rewrite The Story (RoRe_v6 + rog_shield.dll)
+    │   ├── README.md          # Server overview, build timeline, quick commands
+    │   ├── rog-shield/        # Protocol, attestation, 0x0C5x, anti-cheat, playbook, corrections
+    │   │   └── patches/       # Per-patch deltas (Baseline 9e480bbd, Patch 42, 57, 70)
+    │   ├── grf/               # GRF v2/v3 structure, Gravity DES, GRF Editor PRGA + key
+    │   └── tools/             # Curated working Python scripts, C probes, native C port, grftool
+    └── rune-classic/          # Rune Classic (Rune-Ro + gepard.dll + cps.dll)
+        ├── README.md          # Server overview, live inventory, status matrix
+        ├── gepard/            # Rune Classic endpoints, gates, PIN, 0x0436/0x0B18, recvpackets
+        ├── grf/               # GRF v2, static cps.dll+0x296A4 S-box, RC4-PRGA, .craft
+        └── tools/             # Curated grftool + rune_grf_sbox.bin
 ```
 
 ---
@@ -37,3 +44,4 @@ RagnarokShieldWIKI/
 | Server | Shield | Latest Documented Patch | GRF Status | Entry Point |
 |---|---|---|---|---|
 | **RoRe : Rewrite The Story** (`rore-rewrite`) | `rog_shield.dll` (X25519 + ChaCha20-Poly1305 + HMAC + LiveProof VM) | **Patch 70** (`b1da3292`, `patch_id 0x46`, 2026-11-25) | **Solved** (v2/v3, Gravity DES + GRF Editor PRGA) | [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md) |
+| **Rune Classic** (`rune-classic`) | `gepard.dll` (**Bypassed** via 8 B `0x0825` + `0x0AF5`) | `Rune.dat = 32` (2026-11-25) | **Solved** (v2, RC4-PRGA + static `cps.dll+0x296A4` S-box) | [`servers/rune-classic/README.md`](servers/rune-classic/README.md) |

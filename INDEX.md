@@ -14,6 +14,17 @@ Use this index to jump directly to any topic without scanning the whole director
 
 ---
 
+## Shared Shield Guides (`shields/`)
+
+Cross-server architectures and reusable methodologies that apply to multiple private servers.
+
+| Shield | Page | Summary |
+|---|---|---|
+| **Gepard Shield** | [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) | Why `gepard.dll` isn't needed on RoPlay-enabled servers, decoded `0x4753` (`SC_GEPARD_INIT`), Classic 66 B vs Modern 8 B `0x0825` + `gepardRoplayHashChallenge`, `0x0AF5`, and 6-step probe checklist |
+| **Gepard Ref** | [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) | Clean ~120-line verbatim JS extract of `Core/roplay_server` & packet builders (no 16 MB roBrowser bloat) |
+
+---
+
 ## Server: RoRe : Rewrite The Story (`servers/rore-rewrite/`)
 
 Source research: `RoReClassic Rewrite` (status as of 2026-11-25, Patch 70 `b1da3292`).
@@ -33,3 +44,16 @@ Source research: `RoReClassic Rewrite` (status as of 2026-11-25, Patch 70 `b1da3
 | **Patch Delta** | [`patches/patch-70-b1da3292.md`](servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md) | Patch 70 (`0x46`, `b1da3292`): 48 B RSHS2 hello, `\|q=` 12 variants + `RoRe_Client.exe` slice `B`, `\|sv=1`, `dev_token.bin`, `0x52311` log gate, W15/RDP forensics |
 | **GRF** | [`servers/rore-rewrite/grf/grf-decryption.md`](servers/rore-rewrite/grf/grf-decryption.md) | RoRe `DATA.ini` load order, GRF v2/v3 headers & tables, Gravity keyless DES (`data.grf`), GRF Editor PRGA + `cps.dll+0x296A4` key (`retro_*.grf`), `grftool` usage |
 | **Tools** | [`servers/rore-rewrite/tools/README.md`](servers/rore-rewrite/tools/README.md) | Full catalog and usage commands for curated real tools (`python/`, `c-probes/`, `native/`, `grftool/`) |
+
+---
+
+## Server: Rune Classic (`servers/rune-classic/`)
+
+Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-25, `Rune.dat = 32`).
+
+| Category | Page | Summary |
+|---|---|---|
+| **Overview** | [`servers/rune-classic/README.md`](servers/rune-classic/README.md) | Server file inventory, GRF + Gepard bypass status |
+| **Protocol / Gepard** | [`servers/rune-classic/gepard/01-protocol-and-gates.md`](servers/rune-classic/gepard/01-protocol-and-gates.md) | Live endpoints (`168.222.20.31:25601..25603`), `0x4753 -> 8 B 0x0825 -> 0x0064`, Char PIN `0x08B9/0x08B8` (10 B), Map `0x0AF5` + 23 B `0x0436` + 88 B `0x0B18`, `recvpackets` overrides |
+| **GRF** | [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) | GRF v2 raw table parsing, static S-box recovery from `cps.dll+0x296A4` (no memory dump needed), RC4-PRGA (`i0 = size_decompressed & 0xFF`), CP949/CP874 rules, `.craft` format, `grftool` usage |
+| **Tools** | [`servers/rune-classic/tools/README.md`](servers/rune-classic/tools/README.md) | Curated Rune Classic `grftool/` (`.NET 10` source + `rune_grf_sbox.bin`) |
