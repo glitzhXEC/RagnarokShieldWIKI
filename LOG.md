@@ -1,5 +1,11 @@
 # Wiki Change Log
 
+## 2026-11-25 — Added Rune Classic OpenKore XKore 0 Integration & Modules
+
+- Consolidated `OPENKORE-INTEGRATION.md`, `REPRODUCE.md` (table generator + soak criteria), and `TROUBLESHOOTING.md` (Login/Char/Map/Diagnostic flow, excluding viewer/roBrowser) into [`servers/rune-classic/gepard/02-openkore-integration.md`](servers/rune-classic/gepard/02-openkore-integration.md).
+- Copied clean Rune Classic OpenKore modules (`Send/kRO/RuneRO.pm`, `Receive/kRO/RuneRO.pm`, `recvpackets_rune.txt`) into `servers/rune-classic/tools/openkore/`.
+- Updated `INDEX.md`, `servers/rune-classic/README.md`, and `servers/rune-classic/tools/README.md`.
+
 ## 2026-11-25 — Archived Full `RoPlay.js` Reference Snapshot
 
 - Added full original `RoPlay.js` snapshot to [`shields/gepard/ref/RoPlay.js`](shields/gepard/ref/RoPlay.js) alongside the clean extract for future patch diffing.

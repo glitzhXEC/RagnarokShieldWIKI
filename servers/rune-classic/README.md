@@ -12,8 +12,9 @@
 |---|---|
 | **Shared Gepard Methodology** (why `gepard.dll` isn't needed on RoPlay-enabled servers) | [`../../shields/gepard/01-gepard-roplay-bypass.md`](../../shields/gepard/01-gepard-roplay-bypass.md) |
 | **Rune Classic Protocol & Gates** (`0x4753`, `0x0825`, PIN `0x08B9/0x08B8`, 23 B `0x0436`, 88 B `0x0B18`, `recvpackets`) | [`gepard/01-protocol-and-gates.md`](gepard/01-protocol-and-gates.md) |
+| **OpenKore XKore 0 Integration & Troubleshooting** (`kRO_RuneRO`, 3 hooks, `servers.txt`, diagnostics) | [`gepard/02-openkore-integration.md`](gepard/02-openkore-integration.md) |
 | GRF v2 Decryption, `cps.dll+0x296A4` Key Extraction, RC4-PRGA & `.craft` Format | [`grf/grf-decryption.md`](grf/grf-decryption.md) |
-| Curated Real GRF Tools (`grftool` + `rune_grf_sbox.bin`) | [`tools/README.md`](tools/README.md) |
+| Curated Real Tools (`grftool` + `rune_grf_sbox.bin` + `openkore/` modules) | [`tools/README.md`](tools/README.md) |
 
 ---
 

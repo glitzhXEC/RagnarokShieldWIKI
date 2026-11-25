@@ -56,5 +56,6 @@ Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-1
 |---|---|---|
 | **Overview** | [`servers/rune-classic/README.md`](servers/rune-classic/README.md) | Server file inventory, GRF + Gepard bypass status |
 | **Protocol / Gepard** | [`servers/rune-classic/gepard/01-protocol-and-gates.md`](servers/rune-classic/gepard/01-protocol-and-gates.md) | Live endpoints (`168.222.20.31:25601..25603`), `0x4753 -> 8 B 0x0825 -> 0x0064`, Char PIN `0x08B9/0x08B8` (10 B), Map `0x0AF5` + 23 B `0x0436` + 88 B `0x0B18`, `recvpackets` overrides |
+| **OpenKore XKore 0** | [`servers/rune-classic/gepard/02-openkore-integration.md`](servers/rune-classic/gepard/02-openkore-integration.md) | `kRO_RuneRO` modules, 3 core hooks, `recvpackets_rune.txt` generator, `servers.txt`/`config.txt`, soak criteria, and symptom-first troubleshooting |
 | **GRF** | [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) | GRF v2 raw table parsing, static S-box recovery from `cps.dll+0x296A4` (no memory dump needed), RC4-PRGA (`i0 = size_decompressed & 0xFF`), CP949/CP874 rules, `.craft` format, `grftool` usage |
-| **Tools** | [`servers/rune-classic/tools/README.md`](servers/rune-classic/tools/README.md) | Curated Rune Classic `grftool/` (`.NET 10` source + `rune_grf_sbox.bin`) |
+| **Tools** | [`servers/rune-classic/tools/README.md`](servers/rune-classic/tools/README.md) | Curated Rune Classic `grftool/` (`.NET 10` source + `rune_grf_sbox.bin`) and `openkore/` (`RuneRO.pm` modules + `recvpackets_rune.txt`) |
