@@ -1,5 +1,10 @@
 # Wiki Change Log
 
+## 2026-11-26 — Added Known-Plaintext GRF Keystream Attack to Eternal-Origin Case Study
+
+- Independently verified the GRF Editor PRGA keystream-reuse attack (`i0 = size_decompressed & 0xFF`) directly on live `ro-patch.grf` + `data.grf` (`bar_01.rsm` recompressed with `zlib level=6, memLevel=2` → `ks79` SHA-256 `9c6b8149..2cfe2a` → `data\clientinfo.xml` decrypted to `<no_free_server></no_free_server>` stub, 18/18 aligned entries PASS).
+- Documented known-plaintext sourcing strategy (same-client plain GRFs, cross-server decrypted kRO `data.grf` from RoRe/Rune, and loose/patch files) in [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md).
+
 ## 2026-11-26 — Added Eternal-Origin GRF Case Study & PlayGuard GRF Hash Challenge
 
 - Audited live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` directly (PE/GRF/hash/zlib checks):

@@ -51,6 +51,33 @@ Both `data.grf` and `ro-style.grf` carry `__encryption.info` (`zlib` → 4-byte 
 - `keyhunt` / `keyhunt2` (verbatim, `*17`, `*47`) across every shipped binary (`Rag.exe`, `PlayGuard.dll`, `map_cache.grf`, `patcher.dll`, `bind.dll`, SDK DLLs) found **0 matches** for CRC `0x25F7D264`.
 - The public 4.1 GB RAR ships the exact same `Rag.exe` (`CRC32 = 0xE9A32C51`) and no `cps.dll` / `.grfkey`.
 - The Thor Patcher (`http://file1.serveftp.net/eternal/`, 21 plaintext `.thor` patches) never ships a GRF key.
+- A CRC-only hit at `Rag.exe` offset `0x200930` (`seed = 0xA068006A`, `mul = 17`) has only 133 unique bytes (not a 0..255 permutation) — confirmed CRC32 collision, not the key.
+
+---
+
+## 3.1 Known-Plaintext Keystream Attack (`PROVEN` — Decrypt Without the S-Box)
+
+Because GRF Editor PRGA initializes **`i0 = size_decompressed & 0xFF`**, **`j0 = 0`** and never mixes the filename or offset into the stream, **every file sharing the same `size_decompressed % 256` uses the exact same keystream**.
+
+### Verified Proof (`alignment 79`: `bar_01.rsm` → `clientinfo.xml` + 17 files)
+1. `data\model\prontera_re\bar_01.rsm` exists in both `ro-patch.grf` (plain zlib, `comp=334, dec=847`) and `data.grf` (encrypted, `comp=334, dec=847`). Note `847 % 256 == 79`.
+2. Inflate `bar_01.rsm` from `ro-patch.grf`, then recompress with **`zlib.compressobj(level=6, method=DEFLATED, wbits=15, memLevel=2)`** → exact `334`-byte pre-encryption zlib stream.
+3. XOR with `data.grf`'s 334-byte ciphertext → **334-byte keystream `ks79`** (`SHA-256 = 9c6b8149…2cfe2a`).
+4. XOR `ks79[:73]` with `data\clientinfo.xml` (`dec=79`, `79 % 256 == 79`) and inflate →
+   ```xml
+   <?xml version="1.0" encoding="euc-kr" ?>
+
+   <no_free_server></no_free_server>
+   ```
+   *(Confirms `clientinfo.xml` in `data.grf` is a dummy stub; real server list is `data\bind_ip.xml` in `ro-patch.grf`.)*
+5. Cross-check: **18/18** entries in `data.grf` with `dec % 256 == 79` and `comp <= 334` decrypt and inflate cleanly (`bad = 0`).
+
+### Where to Source Known Plaintext (For Other Alignments `0..255`)
+1. **Unencrypted GRFs in the same client:** `ro-patch.grf` and `ro-main.grf` (any duplicate file also in `data.grf` or `ro-style.grf`).
+2. **Decrypted standard kRO `data.grf` from other servers (e.g. RoRe or Rune Classic):** Most base RO assets (`.gat`, `.gnd`, `.rsw`, `.spr`, `.act`, `.rsm`, `.bmp`, `.wav`) are byte-for-byte identical across servers. Matching **one large known kRO file per alignment (`0..255`)** recovers keystreams for all 256 alignments without ever needing the S-box or unpacking WinLicense!
+3. **Plaintext `.thor` patches / loose client files:** Files shipped in `System/` or `data/` that also appear inside an encrypted GRF.
+
+*(Always match the exact zlib compression parameters — `level=6, memLevel=2` here — so the recompressed byte length equals `data.grf`'s `SizeCompressed` before XORing.)*
 
 ---
 
