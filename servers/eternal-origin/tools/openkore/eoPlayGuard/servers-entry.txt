@@ -1,0 +1,10 @@
+[Eternal Origin (20250716)]
+ip 168.222.60.40
+port 6900
+master_version 7
+version 2147483651
+serverType kRO_RagexeRE_2021_11_03
+addTableFolders kRO/Ragexe_2021_11_03;kRO
+recvpackets recvpackets_eo.txt
+serverEncoding Thai
+charBlockSize 175

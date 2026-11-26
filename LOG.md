@@ -1,5 +1,31 @@
 # Wiki Change Log
 
+## 2026-11-27 - Added Eternal-Origin OpenKore Integration & Curated Tools
+
+- Added [`servers/eternal-origin/playguard/02-openkore-integration.md`](servers/eternal-origin/playguard/02-openkore-integration.md): direct OpenKore (`XKore 0`) + `eoPlayGuard` plugin, full login/char/map sequence, `0x5560`/`0x5561`/`0x5568`, fake `profile_*`, `0x0BF6 -1`, `recvpackets_eo.txt`, OOB monitor/assist helper, and symptom-first troubleshooting.
+- Live-tested on 2026-11-27: login -> char -> map to `new_1-1.gat` with a synthetic HWID and fake CPU/RAM/disk; the server accepted the session.
+- Copied the live-tested plugin + table into [`servers/eternal-origin/tools/openkore/`](servers/eternal-origin/tools/openkore/): `eoPlayGuard/` (including pure-Perl `lib/Digest/SHA.pm` and precomputed `block1.txt`), `recvpackets_eo.txt`, `install.ps1`, and `README.md`.
+- Added `tools/python/`: `eo_hwid.py`, `make_spoof_hwid.py`, `make_block1.py`, `compare_packets.py`; added `tools/powershell/capture_oob.ps1`.
+- Documented the `0x0BF6` missing-length fix (kRO emote pack list, OpenKore #3915), the `Utils::launchApp` OOB launch fix, and the remaining AES-256-GCM `moniter.enc` key/nonce gap.
+- Updated [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md), [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md), and [`INDEX.md`](INDEX.md).
+
+## 2026-11-27 — Completed Eternal-Origin `HWID`, `0x5568` (`SPEC`), AES-256-GCM Monitor & Assist Verification
+
+- Direct independent binary verification against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (`PlayGuard.dll` & `Rag.exe`):
+  - Confirmed `0x70526231` SMBIOS parser defect (`cmp al, 1; jne 0x70526240` → `"NOSMBIOS"`) and `0x70552320` single-winner adapter scoring (`MACS`), closing the 5-field `HWID` (`0x705252D0`) specification.
+  - Confirmed `0x5568` (`196 B`, `0x7058106F`) `"SPEC"` tag assembly (`0x70581300..0x705813D4`) and `SHA256(session_key + "%08X"(X) + "SPEC").upper()` block-2 formula.
+  - Confirmed `moniter.enc` uses **AES-256-GCM** (`L"AES"` @ `0x2465B8`, `L"ChainingModeGCM"` @ `0x2465C0`), Assist HTTP (`168.222.60.40:3000`) is Gravity UI settings sync (`CAccountLinkedUserDataLoadAsyncWork.cpp` @ `0xBD7B95`), and `0x0BF6` (`-1`) is the modern kRO emote pack list packet.
+- Updated [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) and [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md).
+
+## 2026-11-26 — Updated Eternal-Origin to Patch 23 (`0x17`) + Verified `identity`, `HWID`, `0x5561`, `PGAS` & Corrections
+
+- Direct independent verification against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (no research scripts executed):
+  - Confirmed Patch 23 (`rag.dat` `patch_id = 0x17` = 23): `ro-map.grf` (`853,403 B`, `308abb24...`) and `System\itemInfo_true.lub` (`19,461,242 B`, `4692d7d2...`) changed live GRF Hash `A` to `5928eefa0f7af4e29123882b0c29ebbff513b357a475bde06e7d6d259d06ed1b` (`PlayGuard.dll` & `Rag.exe` unchanged).
+  - Independently derived `identity` (`x85OQnUg…ZS5PDR6`) from live `PlayGuard.dll` `.rdata` tables `0x70738B60/70/78`.
+  - Confirmed `playguard_assist.dat` (`PGAS` 28 B writer @ `0x70530223`), `mode=assist(no_kick)`, `scanner_report.log`, `donate_rates.json`, `NOMAC`, and `map_cache.grf` `ws://{}:{}/ws?user={}` (`168.222.20.58:8080`).
+  - Documented full Login→Char→Map flow (`0x0436` = **23 B**, `0x5561` 144 B proof, `0x5568` 196 B, `0x0283` carrying embedded `0x5562`) and **caught cross-server capture cross-talk**: `168.222.20.31:25603` (`0x0438`) is Rune Classic's map server running concurrently during capture, not Eternal-Origin's Hwban server.
+- Updated [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md), [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md), [`README.md`](README.md), and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-26 — Added Eternal-Origin `PlayGuard.dll` (`0x556x`) & `Hwban-V3` Static Architecture Page
 
 - Independently verified all new `Eternal-Origin` claims directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (`Rag.exe`, `PlayGuard.dll`, `map_cache.grf`) without running research scripts:

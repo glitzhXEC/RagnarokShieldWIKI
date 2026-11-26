@@ -14,8 +14,9 @@ This skill defines the standard operating procedure for maintaining **RagnarokSh
 ## 1. Before Editing Any Page
 
 1. Read [SCHEMA.md](../../../SCHEMA.md) and [INDEX.md](../../../INDEX.md) to align with current structure and naming.
-2. **Direct-Audit Rule:** Never copy claims, RVAs, file counts, or packet sizes blindly from old notes. Verify facts directly against the source files or evidence logs first.
-3. **Evidence Tags:** Every technical claim must carry an explicit verification tag:
+2. **New/Unknown Server Intake:** If you are starting from a raw client folder rather than verified notes, run the `static-case-documenter` skill first (`triage_folder.py` + 5-pivot analysis) so every claim is backed by a Discovery Trail before writing wiki pages.
+3. **Direct-Audit Rule:** Never copy claims, RVAs, file counts, or packet sizes blindly from old notes. Verify facts directly against the source files or evidence logs first.
+4. **Evidence Tags:** Every technical claim must carry an explicit verification tag:
    - `PROVEN (Binary + Live)` — confirmed in binary and observed on live traffic
    - `PROVEN (Binary / Offline)` — confirmed by static inspection and/or offline verification
    - `INFERRED` — deduced from code/strings without live confirmation

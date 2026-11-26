@@ -65,11 +65,12 @@ Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-1
 
 ## Server: Eternal-Origin (`servers/eternal-origin/`)
 
-Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (2026-11-26, `rag.dat patch_id = 21`).
+Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (2026-11-26, `rag.dat patch_id = 23`, `PACKETVER 20250716`).
 
 | Category | Page | Summary |
 |---|---|---|
-| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory (`PACKETVER 20250716`), endpoints (`168.222.60.40:6900`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`) |
-| **PlayGuard & Hwban** | [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) | `PACKETVER 20250716` proof, `0x5560..0x5568` side-channel layouts (`0x5560` 209 B, `0x5562` session key, `0x5565`/`0x5568`), no RO packet encryption, `PG-C=` table, `moniter_ws`/`moniter_shot`, and `map_cache.grf` startup worker |
+| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory (Patch 23, `PACKETVER 20250716`), endpoints (`168.222.60.40:{6900,6121,5121}`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`) |
+| **PlayGuard & Hwban** | [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) | Full Login→Char→Map flow, `0x5560..0x5568` layouts, `identity` closed-form derivation, `HWID`/`session_key`/`0x5561` proof formulas, no RO packet encryption, `PGAS`/`PG-C=`, `moniter_ws`, `map_cache.grf`, and `0x6F3D`/`.31:25603` corrections |
+| **OpenKore** | [`servers/eternal-origin/playguard/02-openkore-integration.md`](servers/eternal-origin/playguard/02-openkore-integration.md) | Direct OpenKore (`XKore 0`) + `eoPlayGuard` plugin: login/char/map sequence, `0x5560`/`0x5561`/`0x5568`, fake `profile_*`, `0x0BF6 -1`, `recvpackets_eo.txt`, OOB helper, and troubleshooting |
 | **GRF Case Study** | [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md) | Plain zlib (`ro-patch`/`ro-main`) vs WinLicense-blocked GRF Editor PRGA (`data.grf`/`ro-style.grf`, CRC `0x25F7D264`), known-plaintext keystream attack, disguised `map_cache.grf`, `rag.dat` decode, and solved `0x5564 → 0x5567` GRF hash challenge |
-| **Tools** | [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md) | Curated offline tools (`grf_table.py`, `eo_grfhash.py`) |
+| **Tools** | [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md) | Curated tools: `grf_table.py`, `eo_grfhash.py`, `eo_hwid.py`, `make_spoof_hwid.py`, `make_block1.py`, `compare_packets.py`, `openkore/` plugin + `recvpackets_eo.txt` + `install.ps1`, `powershell/capture_oob.ps1` |

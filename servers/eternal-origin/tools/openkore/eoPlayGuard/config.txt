@@ -1,0 +1,61 @@
+# eoPlayGuard config - Eternal-Origin (PACKETVER 20250716)
+# No secrets are stored here. hwid.txt is private; block1.txt is included.
+
+enabled = 1
+
+# Log every sent/received opcode + length to plugins/eoPlayGuard/packets.log
+# (no payload/credentials).
+debug_packets = 1
+
+# Constant 64-char identity from PlayGuard 0x70536F50.
+identity = x85OQnUg2MCaykZNUxbhkVtZWx3ClhQ3zhA6nO8Rmj1pAFDdAAKcmrn2qZS5PDR6
+
+# A = SHA256 of the nine xxh3 values (tools/python/eo_grfhash.py).
+# Regenerate after a GRF/LUB patch; current Patch 23 value:
+grf_a = 5928eefa0f7af4e29123882b0c29ebbff513b357a475bde06e7d6d259d06ed1b
+
+# Private file (do not commit): real or synthetic 64-char HWID.
+hwid_file = plugins/eoPlayGuard/hwid.txt
+
+# Precomputed block1 = SHA256(PlayGuard.dll).upper().
+# Regenerate with tools/python/make_block1.py after the client patches the DLL.
+# The fallback hashes playguard_dll with the bundled pure-Perl SHA (slow).
+block1_file = plugins/eoPlayGuard/block1.txt
+# playguard_dll = C:\path\to\Eternal-Origin\PlayGuard.dll
+
+# session_id for 0x5561 +0x08 / 0x5568 +0x04: random (default), account, char,
+# or a literal 0x...  The official value matches no login ID; only consistency
+# between the two frames matters.
+session_id_source = random
+
+# ---------------------------------------------------------------------------
+# Fake hardware profile sent in 0x5568.  The real machine values are never
+# used: CPU brand, RAM MB, logical CPUs, free disk MB, disk type and drive
+# letter all come from this block.
+# ---------------------------------------------------------------------------
+profile_ram_mb = 16384
+profile_cpus = 12
+profile_free_mb = 512000
+profile_cpu = AMD Ryzen 5 5600X
+profile_disk = SATA
+profile_drive = C
+
+# ---------------------------------------------------------------------------
+# Out-of-band channels (live capture).
+#   assist  : POST http://<assist_host>:3000/userconfig/load (AID, WorldName)
+#   monitor : WS GET /ws?user=<account> to 168.222.60.37:8080
+# Hwban handshake-only option is disabled: its message format is not captured.
+# ---------------------------------------------------------------------------
+oob_enabled = 1
+# Use a full path if OpenKore's process cannot resolve "python".
+oob_python = python
+oob_script = plugins/eoPlayGuard/oob.py
+oob_log = plugins/eoPlayGuard/oob.log
+monitor_host = 168.222.60.37
+monitor_port = 8080
+assist_host = 168.222.60.40
+assist_port = 3000
+world_name = Eternal Origin Era
+hwban_enabled = 0
+hwban_host = 168.222.20.58
+hwban_port = 8080
