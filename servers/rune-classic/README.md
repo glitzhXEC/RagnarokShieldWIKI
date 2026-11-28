@@ -1,7 +1,7 @@
 # Rune Classic (`rune-classic`)
 
 > **Target:** Rune Classic (`Rune-Ro`, `rune-ro.exe` + `gepard.dll` + `cps.dll`)
-> **Verified Against Live Folder:** `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-25, `Rune.dat` patch counter = `32`)
+> **Verified Against Live Folder & Patcher Feed:** `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-28, local `Rune.dat = 32` / remote Patch **`33`** content-only)
 > **Scope:** GRF v2 decryption (`PROVEN`) and Gepard/RoPlay protocol bypass (`PROVEN`, roBrowser/viewer material excluded).
 
 ---
@@ -42,3 +42,17 @@
 | GRF Entry Decryption (RC4-PRGA + zlib) | `PROVEN (Offline)` | 40/40 random + named spot-checks PASS on `data.grf`, `patch.grf`, `gepard.grf` |
 | `.craft` Patch Container (`AES-256-CBC`) | `PROVEN (Offline)` | Decrypted via PBKDF2-HMAC-SHA1 (`Rune Patcher.exe`); carries loose Lua/UI files, not GRF keys |
 | Gepard Bypass & Protocol (`0x0825` / `0x0AF5`) | `PROVEN (Live)` | Modern 8 B `0x0825` (`hash=0`) on Login/Map, never on Char; 23 B `0x0436`; 88 B `0x0B18` |
+
+---
+
+## 4. Follow-Up Patcher Audit: Patch 33 (`2026-11-28`) — Content-Only
+
+> **Status:** `PROVEN (Offline / Decrypted .craft)` — Verified via [`shields/patcher/check_patcher.py`](../../shields/patcher/check_patcher.py) against `https://patch.rune-classic.com/patch_list.txt` and decrypted `https://patch.rune-classic.com/data/patch_25691127_174152.craft`.
+> **Shield / Protocol / GRF Impact:** **NONE.** `gepard.dll`, `rune-ro.exe`, `cps.dll`, `patch.grf`, `data.grf`, and OpenKore (`kRO_RuneRO`) are **100% unchanged**.
+
+| Field | Observed Value |
+|---|---|
+| Patcher Feed | `https://patch.rune-classic.com/patch_list.txt` (`33 patch_25691127_174152.craft`, requires standard `User-Agent`) |
+| Archive URL & Hash | `https://patch.rune-classic.com/data/patch_25691127_174152.craft` (`734,292 B`, SHA-256 `9fb08230…7ecce1`) |
+| `manifest.json` Timestamp | `2026-11-27T10:41:55.2551806Z` (`format: 1`, `targetGrf: ""`) |
+| Payload (1 file) | `System/itemInfo_TH.lua` (`6,785,607 B`, SHA-256 `f60463fd5f68bd61…16a754`, `mode: replace`) |

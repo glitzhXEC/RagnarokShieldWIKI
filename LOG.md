@@ -1,5 +1,22 @@
 # Wiki Change Log
 
+## 2026-11-28 — Verified Rune Classic Patch 33 (`.craft`, Content-Only) & Confirmed Eternal-Origin Up to Date (Patch 23)
+
+- Downloaded and decrypted Rune Classic Patch 33 (`https://patch.rune-classic.com/data/patch_25691127_174152.craft`, `734,292 B`, SHA-256 `9fb08230…7ecce1`):
+  - Contains 1 file: `System/itemInfo_TH.lua` (`6,785,607 B`, SHA-256 `f60463fd5f68bd61…16a754`, `createdUtc: 2026-11-27T10:41:55Z`, `targetGrf: ""`).
+  - Confirmed **content-only** (`gepard.dll`, `rune-ro.exe`, `cps.dll`, `patch.grf`, `data.grf`, and OpenKore `kRO_RuneRO` unchanged).
+- Re-verified Eternal-Origin via `check_patcher.py --inspect`: local `rag.dat = 23` (`0x17`) matches remote head `23` (`96eternal261169.thor`); all core binaries and `ro-map.grf` unchanged.
+- Updated [`servers/rune-classic/README.md`](servers/rune-classic/README.md), [`README.md`](README.md), and [`INDEX.md`](INDEX.md).
+
+## 2026-11-28 — Added Cross-Server 2-Stage Patch-Check Standard (`shields/patcher/`)
+
+- Added [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) and reusable CLI tool [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) establishing a uniform 2-stage read-only patch-check workflow (Stage 1: local `*.dat` + file hashes → Stage 2: read-only patcher feed check without executing patcher `.exe`).
+- Verified live across all 3 servers:
+  - **RoRe (`RoRe_v6`)**: Thor external `.conf` (`ELY\x00` + zlib @ `0x12`) → local `70`, remote `82` (`73, 81, 82` content-only).
+  - **Eternal-Origin (`Eternal-Origin`)**: Thor embedded `.exe` overlay (`ELY\x00` @ `0x310BBC`, zlib @ `0x310BCE`) → local `23`, remote `23` (`96eternal261169.thor`, up to date).
+  - **Rune Classic (`Rune-Ro`)**: Custom `.NET` Craft patcher (UTF-16LE URL `https://patch.rune-classic.com/patch_list.txt` with standard `User-Agent`) → local `32`, remote `33` (`patch_25691127_174152.craft`).
+- Updated [`SCHEMA.md`](SCHEMA.md) (§3.0), `.agents/skills/wiki-curator/SKILL.md`, and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-28 — Checked RoRe Patcher Feed: Documented Patches 73–82 (`0x52`, Content-Only) & Fixed `thor_list.py`
 
 - Audited `C:\Users\glitz\OneDrive\Desktop\RoRe_v6` (local folder still at Patch 70 / `0x46`, `b1da3292`) and queried the `RoRe_Patcher.conf` live patcher feed (`http://patcher.roretro.com/rore/main.ini` → `plist.txt` → `http://dl.ro-re.com/rore-patch/`):

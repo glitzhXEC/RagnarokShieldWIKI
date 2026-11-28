@@ -55,9 +55,19 @@ After adding or updating pages:
 
 ---
 
-## 3. Adding a New Patch to an Existing Server (AI Standard Operating Procedure)
+## 3. Checking & Adding a New Patch to an Existing Server (AI Standard Operating Procedure)
 
-When a new patch drops, an AI agent **must** follow these steps so future agents can trace *how* every fact was found ("หาตรงไหน → เจออะไร → พิสูจน์ยังไง"):
+When asked to check for or document a new patch on **any** server, an AI agent **must** follow this 2-stage workflow so every server is audited consistently and future agents can trace *how* every fact was found ("หาตรงไหน → เจออะไร → พิสูจน์ยังไง"):
+
+### 3.0 Mandatory 2-Stage Patch Check (Local Files → Patcher Feed)
+Always run both stages using [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) (detailed guide: [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md)):
+1. **Stage 1 — Local Folder (Offline):** Decode the local status file (`*.dat`: Thor 49 B `zlib[10:]` or 4 B `u32le`) and hash core binaries/GRFs against the wiki's latest documented build.
+2. **Stage 2 — Patcher Feed (Read-Only HTTP, never execute patcher `.exe`):**
+   - **Thor Patcher** (external `*.conf` like RoRe, or embedded `ELY\x00` overlay in `*Patcher*.exe` like Eternal-Origin): parse `ELY\x00` + zlib @ `+0x12` → fetch `main.ini` → fetch `plist.txt` → compare active remote `patch_id`s > local/wiki `patch_id`.
+   - **Custom Patcher** (e.g., Rune Classic `.NET` patcher): extract `patch_list.txt` URL from binary strings and fetch with a standard `User-Agent`.
+3. **Classify the delta:**
+   - **Content-only** (no shield DLL, client `.exe`, `cps.dll`, or hash-checked GRF change) → append a concise follow-up section with Discovery Trail + update `README.md`, `servers/<server>/README.md`, `INDEX.md`, `LOG.md`.
+   - **Binary / Shield / Protocol / Hash-checked GRF change** → proceed to §3.1–§3.2 full patch report.
 
 ### 3.1 Required File Updates Checklist
 1. Create `servers/<server>/rog-shield/patches/patch-<num>-<sha8>.md` using the template in §3.2.
