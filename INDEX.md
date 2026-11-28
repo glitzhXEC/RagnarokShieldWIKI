@@ -28,7 +28,7 @@ Cross-server architectures and reusable methodologies that apply to multiple pri
 
 ## Server: RoRe : Rewrite The Story (`servers/rore-rewrite/`)
 
-Source research: `RoReClassic Rewrite` (status as of 2026-11-25, Patch 70 `b1da3292`).
+Source research: `RoReClassic Rewrite` (status as of 2026-11-28, Patch 82 `0x52` content-only; `rog_shield.dll` unchanged at Patch 70 `b1da3292`).
 
 | Category | Page | Summary |
 |---|---|---|
@@ -43,7 +43,7 @@ Source research: `RoReClassic Rewrite` (status as of 2026-11-25, Patch 70 `b1da3
 | **Patch Delta** | [`patches/patch-baseline-9e480bbd.md`](servers/rore-rewrite/rog-shield/patches/patch-baseline-9e480bbd.md) | Baseline / Manual patch (`9e480bbd`): mode 1 AttestKey, 32 B hello, original `.text` RVAs, live DllSelfHash |
 | **Patch Delta** | [`patches/patch-42-f492a0d4.md`](servers/rore-rewrite/rog-shield/patches/patch-42-f492a0d4.md) | Patch 42 (`0x2A`, `f492a0d4`): `.ggk` section, code-bound AttestKey mode 2, BotWatch W1–W10, MemCheck `0x0C5A` |
 | **Patch Delta** | [`patches/patch-57-7e2c3890.md`](servers/rore-rewrite/rog-shield/patches/patch-57-7e2c3890.md) | Patch 57 (`0x39`, `7e2c3890`): `0x0C5B` LiveProof VM, enforcing RSMC `status=0` + code 15, posted-key blocking, W11–W14 |
-| **Patch Delta** | [`patches/patch-70-b1da3292.md`](servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md) | Patch 70 (`0x46`, `b1da3292`): 48 B RSHS2 hello, `\|q=` 12 variants + `RoRe_Client.exe` slice `B`, `\|sv=1`, `dev_token.bin`, `0x52311` log gate, W15/RDP forensics |
+| **Patch Delta** | [`patches/patch-70-b1da3292.md`](servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md) | Patch 70 (`0x46`, `b1da3292`): 48 B RSHS2 hello, `\|q=` 12 variants + `RoRe_Client.exe` slice `B`, `\|sv=1`, `dev_token.bin`, `0x52311` log gate, W15/RDP forensics + 2026-11-28 Patches 73–82 (`0x52`, content-only) |
 | **GRF** | [`servers/rore-rewrite/grf/grf-decryption.md`](servers/rore-rewrite/grf/grf-decryption.md) | RoRe `DATA.ini` load order, GRF v2/v3 headers & tables, Gravity keyless DES (`data.grf`), GRF Editor PRGA + `cps.dll+0x296A4` key (`retro_*.grf`), `grftool` usage |
 | **Tools** | [`servers/rore-rewrite/tools/README.md`](servers/rore-rewrite/tools/README.md) | Full catalog and usage commands for curated real tools (`python/`, `c-probes/`, `native/`, `grftool/`) |
 

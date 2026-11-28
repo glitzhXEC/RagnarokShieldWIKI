@@ -97,3 +97,27 @@ python tools\python\loopback_patch70.py
 
 1. Live `0x0C5A` char/map digest policy and whether `0x0C5B` is ever sent live on Patch 70 (needs a permitted real account; do not retry fake probes).
 2. Native C port (`tools/native/rore_proto.c`) still needs Patch 70 `RSHS2` 48 B hello + `|sv=1` + `|q=` ported before live use.
+
+---
+
+## 7. Follow-Up Patcher Audit: Patches 73–82 (`patch_id 0x52`, 2026-11-28) — Content-Only
+
+> **Status:** `PROVEN (Offline / Thor Archives)` — Verified directly from `RoRe_Patcher.conf` (`ELY\x00` + zlib @ offset `0x12`) → `http://patcher.roretro.com/rore/main.ini` → `plist.txt` → `http://dl.ro-re.com/rore-patch/*.thor`.
+> **Shield / Protocol Impact:** **NONE.** The last `rog_shield.dll` patch in `plist.txt` remains Patch 67 (`202611231801rogshield_dll.thor` = `b1da3292`). `rog_shield.dll`, `RoRe_Client.exe`, `rog_shield.grf`, `cps.dll`, `AttestKey`, `DllSelfHash`, `|q=`, and `rore_proxy3.py` are **100% unchanged**.
+
+### Active Patches Above Patch 70 (`0x46`)
+
+| Patch ID | Thor Archive | Size / SHA-256 | Target (`use_grf`) | Contents (Uncompressed Size / SHA-256[:16]) |
+|---:|---|---|---|---|
+| **73** (`0x49`) | `202611262251lua.thor` | `172,172 B` · `b2a6f095…70fbc0` | `retro_patch.grf` (`use_grf=1`) | 9 files: `stateiconimginfo.lub` (`22,174 B`, `26cb85765a91af19`), `num2cardillustnametable.txt` (`32,938 B`, `744c66307ec8b28d`), `cardprefixnametable.txt` (`26,357 B`, `0c58dfb7cff84ca3`), `resnametable.txt` (`80,710 B`, `ddc5f5ea33160597`), `efstids.lub` (`29,500 B`, `2841762debeff55c`), `stateiconinfo.lub` (`152,663 B`, `623c173e520b0a1a`), `jobidentity.lub` (`99,246 B`, `eca1e4e0086e7f32`), `jobname.lub` (`217,949 B`, `aeef67257ac56424`), `npcidentity.lub` (`131,408 B`, `55b2051c2bec7baf`) |
+| *79 (disabled)* | `//79 202611271535iteminfo.thor` | — | Commented out in `plist.txt` | Superseded by Patch 82 |
+| **81** (`0x51`) | `202611272332worldmap.thor` | `997,318 B` · `f68a072f…97f23a` | `retro_patch.grf` (`use_grf=1`) | 1 file: `data\texture\유저인터페이스\worldmap.jpg` (`1,002,009 B`, `0e6418d8103f2276`) |
+| **82** (`0x52`) | `202611272354iteminfo.thor` | `1,195,618 B` · `30f8e292…0d96e3` | Client root (`use_grf=0`) | 2 files: `SystemEN\itemInfo.lua` (`18,213,478 B`, `2535774b4395e7af`), `System\monster_size_effect_new.lub` (`87,504 B`, `1147c5e8138602cb`) |
+
+### Discovery Trail (Patcher Check)
+
+| Subsystem | Search Anchor Used | Found At | Observed | Conclusion & Verification |
+|---|---|---|---|---|
+| Patcher Config | `RoRe_Patcher.conf` zlib stream | Offset `0x12` (`78 9C`) | `RootURL='http://patcher.roretro.com/rore/'`, `RemoteConfigFile='main.ini'`, `StatusFile='rore.dat'`, `DefaultGRF='retro_patch.grf'` | Exact Thor patcher config (`PROVEN (Offline)`) |
+| Patch List | `main.ini` → `PatchList=plist.txt` | `http://patcher.roretro.com/rore/plist.txt` | Active entries > 70: `73`, `81`, `82` (`file_url=http://dl.ro-re.com/rore-patch/`); last DLL entry is `67 202611231801rogshield_dll.thor` | Latest `patch_id` is `82` (`0x52`), no new `rog_shield.dll` (`PROVEN (Live Patcher Feed)`) |
+| Thor Payloads | `tools/python/thor_list.py` | Downloaded `.thor` headers (`mode=0x30`) | `use_grf=1` (`retro_patch.grf`) for 73/81; `use_grf=0` (`SystemEN\itemInfo.lua`, `System\monster_size_effect_new.lub`) for 82 | Content-only updates; zero executable/shield changes (`PROVEN (Offline)`) |

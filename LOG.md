@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-11-28 — Checked RoRe Patcher Feed: Documented Patches 73–82 (`0x52`, Content-Only) & Fixed `thor_list.py`
+
+- Audited `C:\Users\glitz\OneDrive\Desktop\RoRe_v6` (local folder still at Patch 70 / `0x46`, `b1da3292`) and queried the `RoRe_Patcher.conf` live patcher feed (`http://patcher.roretro.com/rore/main.ini` → `plist.txt` → `http://dl.ro-re.com/rore-patch/`):
+  - Found 3 active patches above Patch 70: **Patch 73** (`202611262251lua.thor`, 9 Lua/table files → `retro_patch.grf`), **Patch 81** (`202611272332worldmap.thor`, `worldmap.jpg` → `retro_patch.grf`), and **Patch 82** (`202611272354iteminfo.thor`, `SystemEN\itemInfo.lua` + `System\monster_size_effect_new.lub` → root).
+  - Confirmed all 3 are **content-only**; the latest `rog_shield.dll` patch in `plist.txt` remains Patch 67 (`202611231801rogshield_dll.thor` = `b1da3292`), so `rog_shield.dll`, `RoRe_Client.exe`, `rog_shield.grf`, and all protocol/attestation parameters are unchanged.
+- Fixed `use_grf=1` target-GRF header offset parsing in [`servers/rore-rewrite/tools/python/thor_list.py`](servers/rore-rewrite/tools/python/thor_list.py) and verified it against all 3 downloaded `.thor` archives.
+- Updated [`servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md`](servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md), [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md), [`README.md`](README.md), and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-27 - Added Eternal-Origin OpenKore Integration & Curated Tools
 
 - Added [`servers/eternal-origin/playguard/02-openkore-integration.md`](servers/eternal-origin/playguard/02-openkore-integration.md): direct OpenKore (`XKore 0`) + `eoPlayGuard` plugin, full login/char/map sequence, `0x5560`/`0x5561`/`0x5568`, fake `profile_*`, `0x0BF6 -1`, `recvpackets_eo.txt`, OOB monitor/assist helper, and symptom-first troubleshooting.

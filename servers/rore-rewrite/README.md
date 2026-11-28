@@ -1,7 +1,7 @@
 # RoRe : Rewrite The Story (`rore-rewrite`)
 
 > **Target:** RoRe : Rewrite The Story (`RoRe_v6` + `rog_shield.dll`)
-> **Latest Documented Build:** Patch 70 (`b1da3292`, `rore.dat` `patch_id = 0x46`, 2026-11-25)
+> **Latest Documented Build:** Patch 82 (`rore.dat` `patch_id = 0x52`, 2026-11-28 — content-only; `rog_shield.dll` unchanged at Patch 70 / `b1da3292`)
 > **Scope:** `rog_shield.dll` protocol/anti-cheat across patches, GRF v2/v3 decryption, and curated working tools (website/web-portal material excluded).
 
 ---
@@ -42,6 +42,7 @@
 | **Patch 42** (2026-11-16) | `0x2A` (42) | `1,246,208 B` `f492a0d4…5df31` | `4577944a…209a` (**Mode 2**, `.ggk`) | `3e97db89…7de4` | Added executable `.ggk` section, code-bound AttestKey mode 2, BotWatch W1–W10, `0x0C5A` MemCheck (initially log-only) | [`patch-42-f492a0d4.md`](rog-shield/patches/patch-42-f492a0d4.md) |
 | **Patch 57** (2026-11-19) | `0x39` (57) | `1,287,168 B` `7e2c3890…10262` | `37b05db2…e9f0` (**Mode 2**, `.ggk`) | `23f812e2…2c6d9` | Added `0x0C5B` LiveProof VM (29 opcodes, `RSLP` 116 B), enforcing `RSMC` `status=0` + `code 15`, posted-key blocking, W11–W14 | [`patch-57-7e2c3890.md`](rog-shield/patches/patch-57-7e2c3890.md) |
 | **Patch 70** (2026-11-25) | `0x46` (70) | `1,774,080 B` `b1da3292…ae83` | `1b0a15db…ef33e` (**Mode 2**, `.ggk`) | `23cb125f…9fa0a` | **48 B client hello** (`RSHS2`), `\|sv=1` + `\|q=` (12 HMAC variants, 6 bound to `RoRe_Client.exe` slices), `\|pramool=1`, `dev_token.bin` log gate (`0x52311`), W15/RDP forensics | [`patch-70-b1da3292.md`](rog-shield/patches/patch-70-b1da3292.md) |
+| **Patches 73–82** (2026-11-28) | `0x49..0x52` (73, 81, 82) | *Unchanged* (`b1da3292…ae83`) | *Unchanged* | *Unchanged* | **Content-only** (`retro_patch.grf` Lua/tables/worldmap + `SystemEN\itemInfo.lua` + `System\monster_size_effect_new.lub`); zero shield/protocol changes | [`patch-70-b1da3292.md#7-follow-up-patcher-audit-patches-7382-patch_id-0x52-2026-11-28--content-only`](rog-shield/patches/patch-70-b1da3292.md#7-follow-up-patcher-audit-patches-7382-patch_id-0x52-2026-11-28--content-only) |
 
 ### Invariant Values Across All Documented Patches (Baseline → Patch 70)
 
