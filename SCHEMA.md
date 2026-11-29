@@ -60,7 +60,7 @@ After adding or updating pages:
 When asked to check for or document a new patch on **any** server, an AI agent **must** follow this 2-stage workflow so every server is audited consistently and future agents can trace *how* every fact was found ("หาตรงไหน → เจออะไร → พิสูจน์ยังไง"):
 
 ### 3.0 Mandatory 2-Stage Patch Check (Local Files → Patcher Feed)
-Always run both stages using [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) (detailed guide: [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md)):
+Always run both stages using [`guides/patcher/check_patcher.py`](guides/patcher/check_patcher.py) (detailed guide: [`guides/patcher/01-standard-patch-check.md`](guides/patcher/01-standard-patch-check.md); for `.craft` archives see [`guides/patcher/02-craftmaker-craft-format.md`](guides/patcher/02-craftmaker-craft-format.md); for live wire verification when static inspection is insufficient, see [`guides/capture/01-packet-capture-playbook.md`](guides/capture/01-packet-capture-playbook.md)):
 1. **Stage 1 — Local Folder (Offline):** Decode the local status file (`*.dat`: Thor 49 B `zlib[10:]` or 4 B `u32le`) and hash core binaries/GRFs against the wiki's latest documented build.
 2. **Stage 2 — Patcher Feed (Read-Only HTTP, never execute patcher `.exe`):**
    - **Thor Patcher** (external `*.conf` like RoRe, or embedded `ELY\x00` overlay in `*Patcher*.exe` like Eternal-Origin): parse `ELY\x00` + zlib @ `+0x12` → fetch `main.ini` → fetch `plist.txt` → compare active remote `patch_id`s > local/wiki `patch_id`.

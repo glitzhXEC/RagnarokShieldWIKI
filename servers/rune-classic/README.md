@@ -47,7 +47,7 @@
 
 ## 4. Follow-Up Patcher Audit: Patch 33 (`2026-11-28`) — Content-Only
 
-> **Status:** `PROVEN (Offline / Decrypted .craft)` — Verified via [`shields/patcher/check_patcher.py`](../../shields/patcher/check_patcher.py) against `https://patch.rune-classic.com/patch_list.txt` and decrypted `https://patch.rune-classic.com/data/patch_25691127_174152.craft`.
+> **Status:** `PROVEN (Offline / Decrypted .craft)` — Verified via [`guides/patcher/check_patcher.py`](../../guides/patcher/check_patcher.py) and [`guides/patcher/craft_extract.py`](../../guides/patcher/craft_extract.py) against `https://patch.rune-classic.com/patch_list.txt` and decrypted `https://patch.rune-classic.com/data/patch_25691127_174152.craft`.
 > **Shield / Protocol / GRF Impact:** **NONE.** `gepard.dll`, `rune-ro.exe`, `cps.dll`, `patch.grf`, `data.grf`, and OpenKore (`kRO_RuneRO`) are **100% unchanged**.
 
 | Field | Observed Value |

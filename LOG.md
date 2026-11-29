@@ -1,12 +1,19 @@
 # Wiki Change Log
 
+## 2026-11-30 — Reorganized Shared Methodologies Under `guides/` & Added Packet-Capture Playbook
+
+- Separated non-shield operational methodologies out of `shields/` into a dedicated top-level **`guides/`** directory so the wiki follows a clean 3-bucket taxonomy: `shields/` (cross-server anti-cheat architectures), `guides/` (reusable methodologies & tooling), and `servers/` (per-server research):
+  - Moved `shields/patcher/` → **`guides/patcher/`** ([`01-standard-patch-check.md`](guides/patcher/01-standard-patch-check.md), [`02-craftmaker-craft-format.md`](guides/patcher/02-craftmaker-craft-format.md), [`check_patcher.py`](guides/patcher/check_patcher.py), [`craft_extract.py`](guides/patcher/craft_extract.py)).
+  - Placed the new generic packet-capture suite under **`guides/capture/`**: [`01-packet-capture-playbook.md`](guides/capture/01-packet-capture-playbook.md) (cross-linked to Gepard, PlayGuard, `rog_shield`, ThorPatcher, and CraftMaker docs; pattern-first gate matrix), [`capture.ps1`](guides/capture/capture.ps1), and [`pcap_tools.py`](guides/capture/pcap_tools.py) (validated on a 33,218-packet live Gepard capture: `0x0064 → 0x4753 → 0xC392 → 0x0064 → 0x0AC4`).
+  - Updated all references across [`README.md`](README.md), [`INDEX.md`](INDEX.md), [`SCHEMA.md`](SCHEMA.md), `.agents/skills/wiki-curator/SKILL.md`, and server pages.
+
 ## 2026-11-30 — Audited & Cleaned Shared Patcher Guides (`ThorPatcher` + `CraftMaker`) & Root Layout
 
-- Audited [`shields/patcher/02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md) directly against live `.craft` archives and Sitecraft Studio `.NET` patchers:
+- Audited [`guides/patcher/02-craftmaker-craft-format.md`](guides/patcher/02-craftmaker-craft-format.md) directly against live `.craft` archives and Sitecraft Studio `.NET` patchers:
   - Confirmed `CRAF` container (`"CRAF" | salt[16] | iv[16] | AES-256-CBC/PKCS7(ZIP)`), `PBKDF2-HMAC-SHA1` (`10000` iter, `32 B`), `CraftCrypto.MASTER_PASSWORD` (`"-KCk(IL.HzJ^)%[6U9xvHti$5G9:C#dX"` — identical across Rune Classic and a second Sitecraft build), and `manifest.json` (`format: 1`, `targetGrf`, `mode: replace`).
   - Corrected 5 factual/CLI inaccuracies: removed erroneous RoRe reference (RoRe uses ThorPatcher, not CraftMaker), fixed the 10-file `.craft` audit count (6 loose `System/itemInfo.lub` + 4 GRF-targeted asset patches of 8/23/333/336 payload files, 0 binaries), added required `--dir` flag to `craft_extract.py` examples, fixed `[Paths] AutoUpload=1` section placement, and replaced the server-specific appendix with a standard Discovery Trail table (no separate server folder added).
-- Expanded [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) with a binary-verified **ThorPatcher Format Reference** (`*.dat` `zlib[10:]` → `u32be`, `ELY\x00` + `zlib @ +0x12` in `.conf`/`.exe`, `.thor` `ASSF` mode `0x30` layout) and cross-linked to [`02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md).
-- Hardened [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) (ignore `unins000.dat`; report `Remote list : EMPTY` for empty custom feeds), deduplicated [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) §6 to link to the shared CraftMaker guide, and synced [`README.md`](README.md) Directory Layout (`shields/patcher/`, `servers/eternal-origin/playguard/`) and [`INDEX.md`](INDEX.md).
+- Expanded [`guides/patcher/01-standard-patch-check.md`](guides/patcher/01-standard-patch-check.md) with a binary-verified **ThorPatcher Format Reference** (`*.dat` `zlib[10:]` → `u32be`, `ELY\x00` + `zlib @ +0x12` in `.conf`/`.exe`, `.thor` `ASSF` mode `0x30` layout) and cross-linked to [`02-craftmaker-craft-format.md`](guides/patcher/02-craftmaker-craft-format.md).
+- Hardened [`guides/patcher/check_patcher.py`](guides/patcher/check_patcher.py) (ignore `unins000.dat`; report `Remote list : EMPTY` for empty custom feeds), deduplicated [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) §6 to link to the shared CraftMaker guide, and synced [`README.md`](README.md) Directory Layout and [`INDEX.md`](INDEX.md).
 
 ## 2026-11-29 — Audited Eternal-Origin Patches 24–25 (`0x18`–`0x19`), Updated PlayGuard `grf_a`, & Completed Rune Classic SHA-256 Table
 
@@ -27,9 +34,9 @@
 - Re-verified Eternal-Origin via `check_patcher.py --inspect`: local `rag.dat = 23` (`0x17`) matches remote head `23` (`96eternal261169.thor`); all core binaries and `ro-map.grf` unchanged.
 - Updated [`servers/rune-classic/README.md`](servers/rune-classic/README.md), [`README.md`](README.md), and [`INDEX.md`](INDEX.md).
 
-## 2026-11-28 — Added Cross-Server 2-Stage Patch-Check Standard (`shields/patcher/`)
+## 2026-11-28 — Added Cross-Server 2-Stage Patch-Check Standard (`guides/patcher/`, originally `shields/patcher/`)
 
-- Added [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) and reusable CLI tool [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) establishing a uniform 2-stage read-only patch-check workflow (Stage 1: local `*.dat` + file hashes → Stage 2: read-only patcher feed check without executing patcher `.exe`).
+- Added [`guides/patcher/01-standard-patch-check.md`](guides/patcher/01-standard-patch-check.md) and reusable CLI tool [`guides/patcher/check_patcher.py`](guides/patcher/check_patcher.py) establishing a uniform 2-stage read-only patch-check workflow (Stage 1: local `*.dat` + file hashes → Stage 2: read-only patcher feed check without executing patcher `.exe`).
 - Verified live across all 3 servers:
   - **RoRe (`RoRe_v6`)**: Thor external `.conf` (`ELY\x00` + zlib @ `0x12`) → local `70`, remote `82` (`73, 81, 82` content-only).
   - **Eternal-Origin (`Eternal-Origin`)**: Thor embedded `.exe` overlay (`ELY\x00` @ `0x310BBC`, zlib @ `0x310BCE`) → local `23`, remote `23` (`96eternal261169.thor`, up to date).

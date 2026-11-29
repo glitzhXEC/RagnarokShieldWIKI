@@ -21,9 +21,11 @@ RagnarokShieldWIKI/
 ├── SCHEMA.md                  # Wiki rules, evidence levels, and templates for AI agents
 ├── INDEX.md                   # Master catalog of all pages and tools
 ├── LOG.md                     # Chronological changelog of wiki ingests/updates
-├── shields/                   # Cross-server reusable shield & patcher methodologies
-│   ├── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
-│   └── patcher/               # Standard 2-stage patch check, ThorPatcher (.thor) & CraftMaker (.craft) tools
+├── shields/                   # Cross-server shield / anti-cheat architectures
+│   └── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
+├── guides/                    # Cross-server methodologies & reusable tooling
+│   ├── patcher/               # Standard 2-stage patch check, ThorPatcher (.thor) & CraftMaker (.craft) tools
+│   └── capture/               # Generic packet-capture playbook, pktmon wrapper (capture.ps1) & pcapng tools
 └── servers/
     ├── rore-rewrite/          # RoRe : Rewrite The Story (RoRe_v6 + rog_shield.dll)
     │   ├── README.md          # Server overview, build timeline, quick commands

@@ -87,13 +87,13 @@ Use [`craft_extract.py`](craft_extract.py) from the repository root (`--dir` is 
 
 ```powershell
 # List contents and flag any binary / shield / GRF entries
-python shields/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --list
+python guides/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --list
 
 # Unpack all .craft archives into an output folder
-python shields/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --extract C:\out\craft
+python guides/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --extract C:\out\craft
 
 # Override password for a custom build
-python shields/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --list --password "custom-key"
+python guides/patcher/craft_extract.py --dir "C:\path\to\craft_folder" --list --password "custom-key"
 ```
 
 The script decrypts every `*.craft` in `--dir`, opens the inner ZIP, and flags entries matching `*.dll`, `*.exe`, `*.sys`, `*.grf`, `*.bat`, `*.cmd`, `*.ps1`, `*.vbs`, `gepard`, or `cps`.

@@ -106,7 +106,7 @@ def decrypt_rune_entry(sbox: bytes, size_decompressed: int, encrypted: bytes) ->
 
 `Rune Patcher.exe` (.NET Costura) uses the standard Sitecraft Studio / CraftMaker `.craft` container (`"CRAF" || salt[16] || iv[16] || AES-256-CBC(PKCS7)`, `PBKDF2-HMAC-SHA1` 10,000 iterations with default `CraftCrypto.MASTER_PASSWORD`). Observed `.craft` patches carry loose Lua/UI files (`targetGrf: ""`), never the GRF S-box.
 
-For the full binary layout, key-recovery steps, and extraction CLI (`craft_extract.py`), see the shared guide: [`shields/patcher/02-craftmaker-craft-format.md`](../../../shields/patcher/02-craftmaker-craft-format.md).
+For the full binary layout, key-recovery steps, and extraction CLI (`craft_extract.py`), see the shared guide: [`guides/patcher/02-craftmaker-craft-format.md`](../../../guides/patcher/02-craftmaker-craft-format.md).
 
 ---
 

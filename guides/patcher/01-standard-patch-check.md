@@ -30,13 +30,13 @@ Run [`check_patcher.py`](check_patcher.py) from the repository root against any 
 
 ```powershell
 # Stage 1 + Stage 2 (read-only HTTP check)
-python shields/patcher/check_patcher.py "C:\path\to\ClientFolder"
+python guides/patcher/check_patcher.py "C:\path\to\ClientFolder"
 
 # Stage 1 + Stage 2 + in-memory .thor payload inspection
-python shields/patcher/check_patcher.py "C:\path\to\ClientFolder" --inspect
+python guides/patcher/check_patcher.py "C:\path\to\ClientFolder" --inspect
 
 # Stage 1 only (strictly offline)
-python shields/patcher/check_patcher.py "C:\path\to\ClientFolder" --offline
+python guides/patcher/check_patcher.py "C:\path\to\ClientFolder" --offline
 ```
 
 For `.craft` archives (Sitecraft Studio / CraftMaker patchers), inspect payloads using [`craft_extract.py`](craft_extract.py) per [`02-craftmaker-craft-format.md`](02-craftmaker-craft-format.md).
@@ -93,6 +93,6 @@ Modern Thor Patchers (both **RoRe** and **Eternal-Origin**) share the exact same
    - Record the new `patch_id`s, `.thor`/`.craft` hashes, and payload list in a concise follow-up section on the current patch/server page with a Discovery Trail.
    - Update `README.md`, `servers/<slug>/README.md`, `INDEX.md`, and `LOG.md`.
 2. **Shield / Binary / Hash-Checked GRF Update** (e.g., new `rog_shield.dll`, `PlayGuard.dll`, `gepard.dll`, `RoRe_Client.exe`, `Rag.exe`, `cps.dll`, or Eternal-Origin's `ro-map.grf` / `System\itemInfo_true.lub` that alter `0x5564` GRF Hash `A`):
-   - Perform full static binary/hash verification per [`SCHEMA.md`](../../SCHEMA.md) §3.1–§3.2 and the server's inspection playbook.
+   - Perform full static binary/hash verification per [`SCHEMA.md`](../../SCHEMA.md) §3.1–§3.2 and the server's inspection playbook. If wire-level verification is needed, follow [`guides/capture/01-packet-capture-playbook.md`](../capture/01-packet-capture-playbook.md).
    - Update affected core docs (`01`..`04`), tools/hashes, `README.md`, `INDEX.md`, and `LOG.md`.
 3. **Always run `verify_wiki.py`** before finishing (`BROKEN_LINKS=0`, `ORPHANS=0`, `SANITIZATION_WARNINGS=0`).

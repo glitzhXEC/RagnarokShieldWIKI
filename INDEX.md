@@ -14,19 +14,31 @@ Use this index to jump directly to any topic without scanning the whole director
 
 ---
 
-## Shared Shield Guides (`shields/`)
+## Shared Shield Architectures (`shields/`)
 
-Cross-server architectures and reusable methodologies that apply to multiple private servers.
+Cross-server anti-cheat and shield architectures that apply to multiple private servers.
 
 | Shield | Page | Summary |
 |---|---|---|
 | **Gepard Shield** | [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) | Why `gepard.dll` isn't needed on RoPlay-enabled servers, decoded `0x4753` (`SC_GEPARD_INIT`), Classic 66 B vs Modern 8 B `0x0825` + `gepardRoplayHashChallenge`, `0x0AF5`, and 6-step probe checklist |
 | **Gepard Ref** | [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) | Clean ~120-line verbatim JS extract of `Core/roplay_server` & packet builders |
 | **Gepard Raw Snapshot** | [`shields/gepard/ref/RoPlay.js`](shields/gepard/ref/RoPlay.js) | Full original minified `RoPlay.js` snapshot (~11.7 MB) archived for future patch diffing |
-| **Patch-Check & ThorPatcher** | [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) | Standard 2-stage read-only patch-check protocol (Local Folder → Patcher Feed) plus ThorPatcher binary format reference (`*.dat`, `ELY\x00` config, `.thor` `ASSF` mode `0x30`) |
-| **Patch-Check Tool** | [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) | Cross-server CLI script: decodes `*.dat`, hashes core binaries, extracts Thor/custom patcher URLs, queries live feeds, and optionally lists new `.thor` payloads |
-| **CraftMaker / `.craft` Format** | [`shields/patcher/02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md) | `.craft` container (`CRAF` + salt + iv + AES-256-CBC ZIP), PBKDF2-SHA1 key recovery from `.NET` patchers, `manifest.json` semantics (`targetGrf` / loose), shield-change triage, and Discovery Trail |
-| **CraftMaker Tool** | [`shields/patcher/craft_extract.py`](shields/patcher/craft_extract.py) | Decrypts and lists/extracts every `*.craft` in a target folder (`--dir`), flagging binaries, shield files, and GRFs |
+
+---
+
+## Shared Guides & Tooling (`guides/`)
+
+Cross-server operational playbooks and read-only tooling (patch inspection, passive packet capture).
+
+| Category | Page | Summary |
+|---|---|---|
+| **Patch-Check & ThorPatcher** | [`guides/patcher/01-standard-patch-check.md`](guides/patcher/01-standard-patch-check.md) | Standard 2-stage read-only patch-check protocol (Local Folder → Patcher Feed) plus ThorPatcher binary format reference (`*.dat`, `ELY\x00` config, `.thor` `ASSF` mode `0x30`) |
+| **Patch-Check Tool** | [`guides/patcher/check_patcher.py`](guides/patcher/check_patcher.py) | Cross-server CLI script: decodes `*.dat`, hashes core binaries, extracts Thor/custom patcher URLs, queries live feeds, and optionally lists new `.thor` payloads |
+| **CraftMaker / `.craft` Format** | [`guides/patcher/02-craftmaker-craft-format.md`](guides/patcher/02-craftmaker-craft-format.md) | `.craft` container (`CRAF` + salt + iv + AES-256-CBC ZIP), PBKDF2-SHA1 key recovery from `.NET` patchers, `manifest.json` semantics (`targetGrf` / loose), shield-change triage, and Discovery Trail |
+| **CraftMaker Tool** | [`guides/patcher/craft_extract.py`](guides/patcher/craft_extract.py) | Decrypts and lists/extracts every `*.craft` in a target folder (`--dir`), flagging binaries, shield files, and GRFs |
+| **Packet Capture Playbook** | [`guides/capture/01-packet-capture-playbook.md`](guides/capture/01-packet-capture-playbook.md) | Generic cross-server passive capture methodology: `pktmon` filters, dedupe + SYN-direction reassembly, RO frame-splitting table, gate/opcode identification, OpenKore deltas, pitfalls, and checklists |
+| **Capture Script** | [`guides/capture/capture.ps1`](guides/capture/capture.ps1) | Elevated `pktmon` wrapper: `start/stop/convert/status`, IP/CIDR or port filters, optional DNS, configurable pkt-size and multi-file size |
+| **Capture Analysis Tool** | [`guides/capture/pcap_tools.py`](guides/capture/pcap_tools.py) | Stdlib `pcapng` reader: `flows` (SYN-normalised, payload-sorted), `frames` (RO frame split with fixed-length table), `hex` (raw dumps) |
 
 ---
 

@@ -60,7 +60,7 @@
 
 ## 4. Follow-Up Patcher Audit: Patches 24–25 (`0x18`–`0x19`, 2026-11-29) — Content-Only (GRF Hash `A` Updated)
 
-> **Status:** `PROVEN (Offline / Thor Feed + xxh3_128)` — Verified read-only via [`shields/patcher/check_patcher.py`](../../shields/patcher/check_patcher.py) against `http://file1.serveftp.net/eternal/plist.txt` and `eo_grfhash.py` `xxh3_128` formula.
+> **Status:** `PROVEN (Offline / Thor Feed + xxh3_128)` — Verified read-only via [`guides/patcher/check_patcher.py`](../../guides/patcher/check_patcher.py) against `http://file1.serveftp.net/eternal/plist.txt` and `eo_grfhash.py` `xxh3_128` formula.
 > **Shield / Binary Impact:** **NONE.** `PlayGuard.dll` (`dfc32490…`), `Rag.exe` (`324f43cf…`), `map_cache.grf` (`e31072f6…`), and all 7 GRFs are **100% unchanged**.
 > **PlayGuard GRF Hash `A` Impact:** **CHANGED.** Both patches replace `System\itemInfo_true.lub` (entry #8 in the 9-file `0x5564 → 0x5567` hash list), so `grf_a` in [`eoPlayGuard/config.txt`](tools/openkore/eoPlayGuard/config.txt) must be updated to Patch 25's value.
 

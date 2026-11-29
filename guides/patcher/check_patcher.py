@@ -16,7 +16,7 @@ Stage 2 (Read-Only HTTP / Patcher Feed — never executes any patcher .exe):
       standard User-Agent, and lists entries newer than the local patch_id.
 
 Usage:
-    python shields/patcher/check_patcher.py <CLIENT_DIR> [--offline] [--inspect]
+    python guides/patcher/check_patcher.py <CLIENT_DIR> [--offline] [--inspect]
 """
 from __future__ import annotations
 

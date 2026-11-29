@@ -40,7 +40,7 @@ This skill defines the standard operating procedure for maintaining **RagnarokSh
 4. Append a dated entry to [LOG.md](../../../LOG.md).
 
 ### Checking for & Adding a New Patch
-1. **Always run the 2-Stage Patch Check first** (`SCHEMA.md` §3.0 / `python shields/patcher/check_patcher.py "<CLIENT_DIR>" --inspect`): check local folder files & `*.dat` first, then query the patcher feed read-only (never execute patcher `.exe`).
+1. **Always run the 2-Stage Patch Check first** (`SCHEMA.md` §3.0 / `python guides/patcher/check_patcher.py "<CLIENT_DIR>" --inspect`): check local folder files & `*.dat` first, then query the patcher feed read-only (never execute patcher `.exe`).
 2. If the new patches are **content-only** (no shield/client binary or hash-checked GRF change), append a concise follow-up table + Discovery Trail to the current patch/server page and update `README.md`, `INDEX.md`, and `LOG.md`.
 3. If the shield DLL, client `.exe`, or protocol changed: create `servers/<server>/<shield>/patches/patch-<num>-<sha8>.md` using the mandatory template in `SCHEMA.md` §3.2, with a full **Discovery Trail** table (`Subsystem | Search Anchor Used | Found At | Observed | Conclusion & Verification`).
 4. Update `servers/<server>/README.md` (Patch Evolution Timeline & Status Matrix).
