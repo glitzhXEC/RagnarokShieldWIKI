@@ -24,6 +24,8 @@ import argparse
 import hashlib
 import re
 import struct
+import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -105,7 +107,7 @@ def extract_custom_patch_urls(client_dir: Path) -> tuple[str, list[str]] | None:
         urls: set[str] = set()
         for m in re.findall(rb"https?://[A-Za-z0-9._:/?=&%-]{8,}", data):
             urls.add(m.decode("ascii", "ignore"))
-        for m in re.findall(rb"(?:h\x00t\x00t\x00p\x00s?\x00:\x00/\x00/\x00)(?:[\x21-\x7e]\x00){6,}", data):
+        for m in re.findall(rb"(?:h\x00t\x00t\x00p\x00(?:s\x00)?:\x00/\x00/\x00)(?:[\x21-\x7e]\x00){6,}", data):
             urls.add(m.decode("utf-16le", "ignore"))
         good = sorted(
             u for u in urls
@@ -138,24 +140,31 @@ def parse_plist(text: str) -> list[tuple[int, str]]:
 
 def list_thor_bytes(data: bytes) -> list[tuple[str, int, str]]:
     """List (name, uncomp_size, sha256[:16]) entries from a mode-0x30 .thor archive."""
-    if not data.startswith(THOR_MAGIC):
+    if len(data) < 0x20 or not data.startswith(THOR_MAGIC):
         return [("<not ASSF/Thor>", len(data), sha256_file_bytes(data)[:16])]
     use_grf = data[0x18]
     mode = struct.unpack_from("<H", data, 0x1D)[0]
     grf_len = data[0x1F]
-    grf_name = data[0x20:0x20 + grf_len].decode("latin1")
     pos = 0x20 + grf_len
+    if pos + 8 > len(data):
+        return [("<truncated Thor header>", len(data), sha256_file_bytes(data)[:16])]
+    grf_name = data[0x20:pos].decode("latin1")
     if mode != 0x30:
         return [(f"<unsupported Thor mode {mode:#x}>", len(data), sha256_file_bytes(data)[:16])]
     idx_size, idx_off = struct.unpack_from("<II", data, pos)
-    idx = zlib.decompress(data[idx_off:idx_off + idx_size])
+    if idx_off + idx_size > len(data):
+        return [("<truncated Thor index>", len(data), sha256_file_bytes(data)[:16])]
+    try:
+        idx = zlib.decompress(data[idx_off:idx_off + idx_size])
+    except zlib.error as exc:
+        return [(f"<corrupt Thor index: {exc}>", len(data), sha256_file_bytes(data)[:16])]
     entries: list[tuple[str, int, str]] = []
     i = 0
     prefix = f"[{grf_name}] " if use_grf else "[root] "
     while i < len(idx):
         n = idx[i]
         i += 1
-        if not n or i + n > len(idx):
+        if not n or i + n >= len(idx):
             break
         name = idx[i:i + n].decode("latin1")
         i += n
@@ -164,9 +173,19 @@ def list_thor_bytes(data: bytes) -> list[tuple[str, int, str]]:
         if flags & 1:
             entries.append((prefix + name, 0, "DELETED"))
         else:
+            if i + 12 > len(idx):
+                entries.append((prefix + name + " <truncated index>", 0, "ERROR"))
+                break
             off, comp, uncomp = struct.unpack_from("<III", idx, i)
             i += 12
-            payload = zlib.decompress(data[off:off + comp])
+            if off + comp > len(data):
+                entries.append((prefix + name + " <truncated payload>", uncomp, "ERROR"))
+                continue
+            try:
+                payload = zlib.decompress(data[off:off + comp])
+            except zlib.error:
+                entries.append((prefix + name + " <corrupt payload>", uncomp, "ERROR"))
+                continue
             entries.append((prefix + name, uncomp, hashlib.sha256(payload).hexdigest()[:16]))
     return entries
 
@@ -210,24 +229,38 @@ def main() -> int:
     thor = extract_thor_config(cdir)
     if thor:
         src_name, cfg = thor
-        root_url = cfg.get("RootURL", "")
-        if root_url and not root_url.endswith("/"):
+        root_url = cfg.get("RootURL", "").strip()
+        if not root_url:
+            print(f"  Patcher Type: Thor Patcher (config from {src_name})")
+            print("  ERROR       : RootURL missing from Thor config")
+            return 1
+        if not root_url.endswith("/"):
             root_url += "/"
         remote_cfg = cfg.get("RemoteConfigFile", "main.ini")
+        main_url = urllib.parse.urljoin(root_url, remote_cfg)
         print(f"  Patcher Type: Thor Patcher (config from {src_name})")
         print(f"  RootURL     : {root_url}")
-        print(f"  Main INI    : {root_url}{remote_cfg}")
+        print(f"  Main INI    : {main_url}")
 
-        main_txt = http_get(root_url + remote_cfg).decode("utf-8", "replace")
+        try:
+            main_txt = http_get(main_url).decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            print(f"  Fetch Error : {exc}")
+            return 1
+
         m_pl = re.search(r"^\s*PatchList\s*=\s*(\S+)", main_txt, re.M | re.I)
         m_fu = re.search(r"^\s*file_url\s*=\s*(\S+)", main_txt, re.M | re.I)
         plist_ref = m_pl.group(1) if m_pl else "plist.txt"
-        plist_url = plist_ref if plist_ref.startswith("http") else root_url + plist_ref
+        plist_url = urllib.parse.urljoin(root_url, plist_ref)
         file_url = (m_fu.group(1) if m_fu else root_url).rstrip("/") + "/"
         print(f"  PatchList   : {plist_url}")
         print(f"  File URL    : {file_url}")
 
-        entries = parse_plist(http_get(plist_url).decode("utf-8", "replace"))
+        try:
+            entries = parse_plist(http_get(plist_url).decode("utf-8", "replace"))
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            print(f"  Fetch Error : {exc}")
+            return 1
         if not entries:
             print("  Remote list : EMPTY")
             return 0
@@ -239,10 +272,14 @@ def main() -> int:
             return 0
         print(f"  Result      : {len(pending)} NEWER PATCH(ES) ON FEED:")
         for pid, fn in pending:
-            url = file_url + fn
+            url = urllib.parse.urljoin(file_url, fn)
             print(f"    - {pid} (0x{pid:X}): {fn}  [{url}]")
             if args.inspect and fn.lower().endswith(".thor"):
-                blob = http_get(url, timeout=30)
+                try:
+                    blob = http_get(url, timeout=30)
+                except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                    print(f"      Fetch Error: {exc}")
+                    continue
                 print(f"      .thor {len(blob)} B  sha256:{sha256_file_bytes(blob)[:16]}")
                 for ename, usize, eh in list_thor_bytes(blob):
                     print(f"        * {ename} ({usize} B, sha256:{eh})")
@@ -254,7 +291,7 @@ def main() -> int:
         print(f"  Patcher Type: Custom Patcher (URLs from {src_name})")
         for u in urls:
             print(f"  Feed URL    : {u}")
-            if "patch_list" in u.lower() or "plist" in u.lower():
+            if any(k in u.lower() for k in ("patch_list", "plist", "patchlist")):
                 try:
                     entries = parse_plist(http_get(u).decode("utf-8", "replace"))
                 except Exception as exc:
