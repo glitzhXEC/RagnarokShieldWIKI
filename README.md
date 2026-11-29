@@ -21,8 +21,9 @@ RagnarokShieldWIKI/
 ├── SCHEMA.md                  # Wiki rules, evidence levels, and templates for AI agents
 ├── INDEX.md                   # Master catalog of all pages and tools
 ├── LOG.md                     # Chronological changelog of wiki ingests/updates
-├── shields/                   # Cross-server reusable shield architectures & methodologies
-│   └── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
+├── shields/                   # Cross-server reusable shield & patcher methodologies
+│   ├── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
+│   └── patcher/               # Standard 2-stage patch check, ThorPatcher (.thor) & CraftMaker (.craft) tools
 └── servers/
     ├── rore-rewrite/          # RoRe : Rewrite The Story (RoRe_v6 + rog_shield.dll)
     │   ├── README.md          # Server overview, build timeline, quick commands
@@ -34,11 +35,12 @@ RagnarokShieldWIKI/
     │   ├── README.md          # Server overview, live inventory, status matrix
     │   ├── gepard/            # Rune Classic endpoints, gates, PIN, 0x0436/0x0B18, recvpackets
     │   ├── grf/               # GRF v2, static cps.dll+0x296A4 S-box, RC4-PRGA, .craft
-    │   └── tools/             # Curated grftool + rune_grf_sbox.bin
+    │   └── tools/             # Curated grftool + rune_grf_sbox.bin + openkore modules
     └── eternal-origin/        # Eternal-Origin (WinLicense Rag.exe + PlayGuard.dll + map_cache.grf)
         ├── README.md          # Server overview, verified identity, endpoints, status matrix
+        ├── playguard/         # PlayGuard 0x556x protocol, HWID, Hwban-V3, OpenKore integration
         ├── grf/               # GRF case study (plain vs WinLicense-blocked PRGA + 0x5564 challenge)
-        └── tools/             # Curated grf_table.py + eo_grfhash.py
+        └── tools/             # Curated grf_table.py, eo_grfhash.py, HWID tools, OpenKore plugin
 ```
 
 ---

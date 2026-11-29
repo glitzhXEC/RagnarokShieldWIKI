@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-11-30 — Audited & Cleaned Shared Patcher Guides (`ThorPatcher` + `CraftMaker`) & Root Layout
+
+- Audited [`shields/patcher/02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md) directly against live `.craft` archives and Sitecraft Studio `.NET` patchers:
+  - Confirmed `CRAF` container (`"CRAF" | salt[16] | iv[16] | AES-256-CBC/PKCS7(ZIP)`), `PBKDF2-HMAC-SHA1` (`10000` iter, `32 B`), `CraftCrypto.MASTER_PASSWORD` (`"-KCk(IL.HzJ^)%[6U9xvHti$5G9:C#dX"` — identical across Rune Classic and a second Sitecraft build), and `manifest.json` (`format: 1`, `targetGrf`, `mode: replace`).
+  - Corrected 5 factual/CLI inaccuracies: removed erroneous RoRe reference (RoRe uses ThorPatcher, not CraftMaker), fixed the 10-file `.craft` audit count (6 loose `System/itemInfo.lub` + 4 GRF-targeted asset patches of 8/23/333/336 payload files, 0 binaries), added required `--dir` flag to `craft_extract.py` examples, fixed `[Paths] AutoUpload=1` section placement, and replaced the server-specific appendix with a standard Discovery Trail table (no separate server folder added).
+- Expanded [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) with a binary-verified **ThorPatcher Format Reference** (`*.dat` `zlib[10:]` → `u32be`, `ELY\x00` + `zlib @ +0x12` in `.conf`/`.exe`, `.thor` `ASSF` mode `0x30` layout) and cross-linked to [`02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md).
+- Hardened [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) (ignore `unins000.dat`; report `Remote list : EMPTY` for empty custom feeds), deduplicated [`servers/rune-classic/grf/grf-decryption.md`](servers/rune-classic/grf/grf-decryption.md) §6 to link to the shared CraftMaker guide, and synced [`README.md`](README.md) Directory Layout (`shields/patcher/`, `servers/eternal-origin/playguard/`) and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-29 — Audited Eternal-Origin Patches 24–25 (`0x18`–`0x19`), Updated PlayGuard `grf_a`, & Completed Rune Classic SHA-256 Table
 
 - Ran 2-stage read-only patch check across all 3 live client folders (`RoRe_v6`, `Rune-Ro`, `Eternal-Origin`):

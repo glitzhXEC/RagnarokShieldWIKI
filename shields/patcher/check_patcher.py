@@ -45,7 +45,7 @@ def decode_status_dat(client_dir: Path) -> tuple[str | None, int | None, str]:
     candidates = sorted(
         p for p in client_dir.iterdir()
         if p.is_file() and p.suffix.lower() == ".dat"
-        and p.name.lower() not in {"key.dat", "key2.dat", "playguard_assist.dat"}
+        and p.name.lower() not in {"key.dat", "key2.dat", "playguard_assist.dat", "unins000.dat"}
     )
     for p in candidates:
         raw = p.read_bytes()
@@ -270,6 +270,8 @@ def main() -> int:
                         print(f"  Result      : {len(pending)} NEWER PATCH(ES) ON FEED:")
                         for pid, fn in pending:
                             print(f"    - {pid} (0x{pid:X}): {fn}")
+                else:
+                    print("  Remote list : EMPTY")
         return 0
 
     print("  Patcher Type: UNKNOWN (no ELY\\x00 Thor config or patch_list URL found)")

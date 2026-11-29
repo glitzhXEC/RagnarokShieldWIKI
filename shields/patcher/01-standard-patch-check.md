@@ -1,7 +1,8 @@
-# Standard 2-Stage Patch-Check Protocol (All Servers)
+# Standard 2-Stage Patch-Check Protocol & ThorPatcher Reference
 
 > **Applies to:** Every server in **RagnarokShieldWIKI** (`rore-rewrite`, `eternal-origin`, `rune-classic`, and future targets).
-> **Tool:** [`check_patcher.py`](check_patcher.py) (strictly **read-only** — never executes any game or patcher `.exe`).
+> **Status:** `PROVEN (Binary / Offline)` — Verified against live client folders and patcher feeds across RoRe (`RoRe_v6`), Eternal-Origin (`Eternal-Origin`), and Rune Classic (`Rune-Ro`).
+> **Tools:** [`check_patcher.py`](check_patcher.py) (Thor + Custom feed checker, strictly **read-only** — never executes any game or patcher `.exe`) and [`craft_extract.py`](craft_extract.py) (`.craft` decryptor; see [`02-craftmaker-craft-format.md`](02-craftmaker-craft-format.md)).
 
 ---
 
@@ -38,23 +39,55 @@ python shields/patcher/check_patcher.py "C:\path\to\ClientFolder" --inspect
 python shields/patcher/check_patcher.py "C:\path\to\ClientFolder" --offline
 ```
 
+For `.craft` archives (Sitecraft Studio / CraftMaker patchers), inspect payloads using [`craft_extract.py`](craft_extract.py) per [`02-craftmaker-craft-format.md`](02-craftmaker-craft-format.md).
+
 ---
 
 ## 3. Patcher Archetypes & Verified Server Matrix
-
-Verified directly against live folders and live patcher feeds on **2026-11-28**:
 
 | Server | Stage 1: Local Status File | Patcher Archetype | Stage 2: Config Source (No Execution) | Remote Patch List URL | Archive Format |
 |---|---|---|---|---|---|
 | **RoRe** (`rore-rewrite`) | `rore.dat` (`49 B`, `zlib[10:]` → `patch_id` `u32be`) | **Thor Patcher** (external `.conf`) | `RoRe_Patcher.conf` (`ELY\x00` + zlib @ `0x12`) | `http://patcher.roretro.com/rore/main.ini` → `plist.txt` (`file_url=http://dl.ro-re.com/rore-patch/`) | `.thor` (`ASSF`, `mode=0x30`, `use_grf=0/1`) |
 | **Eternal-Origin** (`eternal-origin`) | `rag.dat` (`49 B`, `zlib[10:]` → `patch_id` `u32be`) | **Thor Patcher** (embedded `.exe` overlay) | `Eternal Patcher.exe` (`ELY\x00` @ `0x310BBC`, zlib @ `0x310BCE`) | `http://file1.serveftp.net/eternal/main.ini` → `plist.txt` (`file_url=http://file1.serveftp.net/eternal/data/`) | `.thor` (`ASSF`, `mode=0x30`) |
-| **Rune Classic** (`rune-classic`) | `Rune.dat` (`4 B`, raw `u32le`) | **Custom .NET Craft Patcher** | `Rune Patcher.exe` (UTF-16LE URLs, requires standard `User-Agent`) | `https://patch.rune-classic.com/patch_list.txt` | `.craft` (AES-256-CBC via PBKDF2-HMAC-SHA1) |
-
-> **Note on `ThorPatcherPrototype`:** The 2007 open-source Delphi prototype (`OceanRO`) predates Aeomin's `ELY\x00` config container (it hardcoded `BASEURL`/`FILEURL` in `Global.pas`). Modern Thor Patchers (both **RoRe** and **Eternal-Origin**) share the exact `ELY\x00` + 14 B header + `zlib` block at `+0x12`, differing only in whether that block lives in an external `*.conf` file or appended inside `*Patcher*.exe`.
+| **Rune Classic** (`rune-classic`) | `Rune.dat` (`4 B`, raw `u32le`) | **Custom .NET Craft Patcher** | `Rune Patcher.exe` (UTF-16LE URLs, requires standard `User-Agent`) | `https://patch.rune-classic.com/patch_list.txt` | `.craft` ([`02-craftmaker-craft-format.md`](02-craftmaker-craft-format.md)) |
 
 ---
 
-## 4. Decision Rules After Inspecting New Patches
+## 4. ThorPatcher Binary Format Reference (`PROVEN (Binary / Offline)`)
+
+Modern Thor Patchers (both **RoRe** and **Eternal-Origin**) share the exact same three on-disk formats:
+
+### 4.1 Local Status File (`*.dat`, typically 49 bytes)
+- Bytes `[0x00:0x0A]`: 10-byte prefix (gzip-style header), followed at `+0x0A` by a raw **zlib** stream (`78 9c` / `78 01` / `78 da`).
+- Inflate `raw[10:]` with `zlib.decompress(raw[10:], 15)`: find ASCII `"patch_id"` and read the next 4 bytes as **`u32be`** (`patch_id`).
+
+### 4.2 Config Container (`ELY\x00`, external `*.conf` or embedded `*Patcher*.exe` overlay)
+- Magic `"ELY\x00"` followed by 14 header bytes; at **`+0x12` (`+18`)** sits a plain **zlib** stream containing UTF-8 INI text (`[Config:Main]`, `RootURL`, `RemoteConfigFile`, `StatusFile`, `DefaultGRF`, `ClientEXE`).
+- Whether the server ships an external `*.conf` (RoRe) or appends the block as a PE overlay inside `*Patcher*.exe` (Eternal-Origin), scanning for `ELY\x00` + zlib at `+0x12` recovers the feed URLs 100% offline.
+- Fetch `RootURL + RemoteConfigFile` (`main.ini`) → read `PatchList` (`plist.txt`) and `file_url` → parse active `<id> <filename>` lines (ignoring `//`, `#`, `;` comments).
+
+> **Note on `ThorPatcherPrototype`:** The 2007 open-source Delphi prototype (`OceanRO`) predates Aeomin's `ELY\x00` config container (it hardcoded `BASEURL`/`FILEURL` in `Global.pas`).
+
+### 4.3 `.thor` Archive Layout (`ASSF`, multi-file `mode = 0x30`)
+```text
+0x00  24 B   "ASSF (C) 2007 Aeomin DEV"   magic
+0x18   1 B   use_grf                      0 = write loose to client root, 1 = merge into GRF
+0x19   4 B   file_count                   u32le
+0x1D   2 B   mode                         u16le (0x30 = multi-file archive)
+0x1F   1 B   grf_name_len                 u8
+0x20   N B   grf_name                     latin1 target GRF name (N = grf_name_len)
++0     4 B   index_size                   u32le (compressed index size)
++4     4 B   index_offset                 u32le (file offset of zlib-compressed index)
+```
+- Inflate `data[index_offset : index_offset + index_size]` with zlib.
+- Each index record: `u8 name_len | name[name_len] (latin1) | u8 flags`.
+  - If `flags & 1`: file deletion marker (`DELETED`).
+  - Otherwise: `u32le offset | u32le comp_size | u32le uncomp_size`; payload is `zlib.decompress(data[offset : offset + comp_size])`.
+- Standalone CLI extractor: [`servers/rore-rewrite/tools/python/thor_list.py`](../../servers/rore-rewrite/tools/python/thor_list.py) (same parser is built into `check_patcher.py --inspect`).
+
+---
+
+## 5. Decision Rules After Inspecting New Patches
 
 1. **Content-Only Update** (only Lua/tables/textures/maps/`itemInfo` in a non-hashed GRF or loose `System/` files; shield DLL, client `.exe`, and hash-checked GRFs unchanged):
    - Record the new `patch_id`s, `.thor`/`.craft` hashes, and payload list in a concise follow-up section on the current patch/server page with a Discovery Trail.

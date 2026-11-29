@@ -23,8 +23,10 @@ Cross-server architectures and reusable methodologies that apply to multiple pri
 | **Gepard Shield** | [`shields/gepard/01-gepard-roplay-bypass.md`](shields/gepard/01-gepard-roplay-bypass.md) | Why `gepard.dll` isn't needed on RoPlay-enabled servers, decoded `0x4753` (`SC_GEPARD_INIT`), Classic 66 B vs Modern 8 B `0x0825` + `gepardRoplayHashChallenge`, `0x0AF5`, and 6-step probe checklist |
 | **Gepard Ref** | [`shields/gepard/ref/roplay-gepard-bypass-extract.js`](shields/gepard/ref/roplay-gepard-bypass-extract.js) | Clean ~120-line verbatim JS extract of `Core/roplay_server` & packet builders |
 | **Gepard Raw Snapshot** | [`shields/gepard/ref/RoPlay.js`](shields/gepard/ref/RoPlay.js) | Full original minified `RoPlay.js` snapshot (~11.7 MB) archived for future patch diffing |
-| **Patch-Check Standard** | [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) | Standard 2-stage read-only patch-check protocol (Local Folder → Patcher Feed) across Thor Patcher (`.conf` / `.exe` `ELY\x00` overlay) and Custom .NET patchers |
+| **Patch-Check & ThorPatcher** | [`shields/patcher/01-standard-patch-check.md`](shields/patcher/01-standard-patch-check.md) | Standard 2-stage read-only patch-check protocol (Local Folder → Patcher Feed) plus ThorPatcher binary format reference (`*.dat`, `ELY\x00` config, `.thor` `ASSF` mode `0x30`) |
 | **Patch-Check Tool** | [`shields/patcher/check_patcher.py`](shields/patcher/check_patcher.py) | Cross-server CLI script: decodes `*.dat`, hashes core binaries, extracts Thor/custom patcher URLs, queries live feeds, and optionally lists new `.thor` payloads |
+| **CraftMaker / `.craft` Format** | [`shields/patcher/02-craftmaker-craft-format.md`](shields/patcher/02-craftmaker-craft-format.md) | `.craft` container (`CRAF` + salt + iv + AES-256-CBC ZIP), PBKDF2-SHA1 key recovery from `.NET` patchers, `manifest.json` semantics (`targetGrf` / loose), shield-change triage, and Discovery Trail |
+| **CraftMaker Tool** | [`shields/patcher/craft_extract.py`](shields/patcher/craft_extract.py) | Decrypts and lists/extracts every `*.craft` in a target folder (`--dir`), flagging binaries, shield files, and GRFs |
 
 ---
 
