@@ -11,8 +11,8 @@ debug_packets = 1
 identity = x85OQnUg2MCaykZNUxbhkVtZWx3ClhQ3zhA6nO8Rmj1pAFDdAAKcmrn2qZS5PDR6
 
 # A = SHA256 of the nine xxh3 values (tools/python/eo_grfhash.py).
-# Regenerate after a GRF/LUB patch; current Patch 23 value:
-grf_a = 5928eefa0f7af4e29123882b0c29ebbff513b357a475bde06e7d6d259d06ed1b
+# Regenerate after a GRF/LUB patch; current Patch 25 value (was Patch 23: 5928eefa...ed1b):
+grf_a = 2df4e0d4c8ef55d94ea5c9283785bb15b7436c09c83e6330903b0debead1f703
 
 # Private file (do not commit): real or synthetic 64-char HWID.
 hwid_file = plugins/eoPlayGuard/hwid.txt

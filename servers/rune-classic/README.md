@@ -23,13 +23,13 @@
 | File | Size | Notes |
 |---|---:|---|
 | `data.grf` | `3,934,000,319 B` | GRF v2 (`207,446` files), **RC4-PRGA encrypted + zlib** |
-| `patch.grf` | `15,677,810 B` | GRF v2 (`463` files), **RC4-PRGA encrypted + zlib** |
-| `gepard.grf` | `25,774,137 B` | GRF v2 (`594` files), **plain zlib (unencrypted)** |
+| `patch.grf` | `15,677,810 B` | SHA-256 `91bee3b8c155e49a…`; GRF v2 (`463` files), **RC4-PRGA encrypted + zlib** |
+| `gepard.grf` | `25,774,137 B` | SHA-256 `741f84fbd81a1050…`; GRF v2 (`594` files), **plain zlib (unencrypted)** |
 | `cps.dll` | `176,128 B` | SHA-256 `2df4d0f804573f6d…`; holds the 260-byte obfuscated GRF S-box at **`0x296A4`** |
 | `DATA.INI` | `8 B` | `[Data]` only (load order `patch.grf` → `gepard.grf` → `data.grf` is hardcoded in client) |
 | `Rune.dat` | `4 B` | `u32le = 32` (`20 00 00 00`, current patch counter) |
-| `rune-ro.exe` | `32,392,192 B` | Packed client (payload in `.rsrc`) |
-| `gepard.dll` | `28,952,568 B` | Gepard Shield (VMProtect `.vmp0`/`.vmp2`) |
+| `rune-ro.exe` | `32,392,192 B` | SHA-256 `3c7bd4208732bccb…`; packed client (payload in `.rsrc`) |
+| `gepard.dll` | `28,952,568 B` | SHA-256 `db4653ddf6aea88a…`; Gepard Shield (VMProtect `.vmp0`/`.vmp2`) |
 
 ---
 

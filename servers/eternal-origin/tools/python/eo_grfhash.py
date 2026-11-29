@@ -12,10 +12,10 @@ The request is:
     64 55 10 00 | A' (u32) | B' (u32) | C (u32 LE, Unix seconds)
 
 Usage:
-    python tools/eo_grfhash.py --selftest
-    python tools/eo_grfhash.py --target "C:\\...\\Eternal-Origin" --time 1795625537
-    python tools/eo_grfhash.py --target ... --request 6455100026040a33d1ff51f84112076b
-    python tools/eo_grfhash.py --target ... --request ... --expect <0x8A hex>
+    python servers/eternal-origin/tools/python/eo_grfhash.py --selftest
+    python servers/eternal-origin/tools/python/eo_grfhash.py --target "C:\\path\\to\\Eternal-Origin" --time 1795625537
+    python servers/eternal-origin/tools/python/eo_grfhash.py --target ... --request 6455100026040a33d1ff51f84112076b
+    python servers/eternal-origin/tools/python/eo_grfhash.py --target ... --request ... --expect <0x8A hex>
 """
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def selftest() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--target", default=r"C:\Users\glitz\OneDrive\Desktop\Eternal-Origin")
+    ap.add_argument("--target", help="path to Eternal-Origin client directory")
     ap.add_argument("--time", type=int, help="server Unix time (request C)")
     ap.add_argument("--request", help="hex of the 16-byte 0x5564 request")
     ap.add_argument("--expect", help="hex of the 0x8A reply to compare")
@@ -126,6 +126,8 @@ def main() -> int:
 
     if args.selftest:
         return selftest()
+    if not args.target:
+        ap.error("need --target (path to Eternal-Origin client directory)")
 
     c = args.time
     nonce_a = nonce_b = None

@@ -1,7 +1,7 @@
 # Eternal-Origin (`eternal-origin`) — Case Study
 
 > **Target:** Eternal-Origin (`Rag.exe` [Ragexe RE `2025-07-16` / `PACKETVER 20250716`] + `PlayGuard.dll` + disguised `map_cache.grf`)
-> **Verified Against Live Folder:** `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (2026-11-26, **`rag.dat` `patch_id = 0x17` = 23**)
+> **Verified Against Live Folder & Patcher Feed:** `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` (2026-11-29, local `rag.dat = 23` / remote **Patch 25 `0x19`** content-only — updates `System\itemInfo_true.lub` & GRF Hash `A`)
 > **Scope:** `PlayGuard.dll` (`0x556x` side-channel protocol, `identity`, `HWID`, `0x5561` proof, `PGAS`, `PG-C=`, `moniter_ws`), `map_cache.grf` (`Hwban-V3`), `PACKETVER 20250716`, GRF v2 case study, and `rag.dat` decoding.
 
 ---
@@ -49,9 +49,31 @@
 | `data.grf` & `ro-style.grf` Content | `PARTIAL (Keystream)` | GRF Editor PRGA (`__encryption.info` CRC32 `0x25F7D264`); key sits inside WinLicense `.nemo` VM; `clientinfo.xml` + 18 entries decrypted via known-plaintext `ks79` |
 | `rag.dat` (`49 B`) | `PROVEN (Offline)` | `zlib.decompress(raw[10:], 15)` → `patch_id = 0x17` (23) |
 | PlayGuard `identity` (`0x70536F50`) | `PROVEN (Binary)` | Closed-form expansion from `.rdata` `0x70738B60/70/78` → `x85OQnUg…ZS5PDR6` |
-| PlayGuard `0x5564 → 0x5567` GRF Hash | `PROVEN (Binary + Live)` | 138 B (`0x8A`) reply; Patch 23 `A = 5928eefa…d1b` (was `dc3fc602…83af`) |
+| PlayGuard `0x5564 → 0x5567` GRF Hash | `PROVEN (Binary + Live)` | 138 B (`0x8A`) reply; Patch 25 `A = 2df4e0d4…1f703` (was Patch 23 `5928eefa…d1b`, Patch 21 `dc3fc602…83af`) |
 | PlayGuard `0x5560` Login Preauth (`209 B`) | `PROVEN (Binary + Live)` | Builder `0x70527700`: HWID + `R/A/B` + SHA-256(`PlayGuard.dll`) + `"P0T2"` SHA-256 + `report_only` flag (`+0xD0`) |
 | PlayGuard `0x5562` / `0x5561` / `0x5568` | `PROVEN (Binary + Live)` | `0x5562` embedded at `0x0283+0x12`; `session_key` (`"PLAYSYNC"`), `0x5561` (`"SYNC"`), `0x5568` (`"SPEC"`) all solved; **confirmed NO RO game-packet encryption** |
 | PlayGuard `HWID` (`0x705252D0`) | `PROVEN (Binary + Live)` | 5-field SHA-256 (`VOL8\|MACS\|MACHINE_GUID\|NOSMBIOS\|CPU`); single best-scored adapter (`0x70552320`); SMBIOS falls through to `NOSMBIOS` (`0x70526231`) |
 | OpenKore Integration (`eoPlayGuard`) | `PROVEN (Live)` | Full login -> char -> map with synthetic HWID + fake `profile_*`; `0x0BF6 -1`, OOB monitor/assist helper; screenshot response still open |
 | `PGAS`, `PG-C=`, `moniter_ws`, `Assist`, `map_cache.grf` | `PROVEN (Binary)` | `playguard_assist.dat` (28 B `PGAS`), `PG-C=` (40×7 table, no HWID), `moniter.enc` (**AES-256-GCM**), Assist = UI settings sync, `map_cache.grf` = startup worker |
+
+---
+
+## 4. Follow-Up Patcher Audit: Patches 24–25 (`0x18`–`0x19`, 2026-11-29) — Content-Only (GRF Hash `A` Updated)
+
+> **Status:** `PROVEN (Offline / Thor Feed + xxh3_128)` — Verified read-only via [`shields/patcher/check_patcher.py`](../../shields/patcher/check_patcher.py) against `http://file1.serveftp.net/eternal/plist.txt` and `eo_grfhash.py` `xxh3_128` formula.
+> **Shield / Binary Impact:** **NONE.** `PlayGuard.dll` (`dfc32490…`), `Rag.exe` (`324f43cf…`), `map_cache.grf` (`e31072f6…`), and all 7 GRFs are **100% unchanged**.
+> **PlayGuard GRF Hash `A` Impact:** **CHANGED.** Both patches replace `System\itemInfo_true.lub` (entry #8 in the 9-file `0x5564 → 0x5567` hash list), so `grf_a` in [`eoPlayGuard/config.txt`](tools/openkore/eoPlayGuard/config.txt) must be updated to Patch 25's value.
+
+| Patch ID | Archive (`.thor`) | `.thor` Size / SHA-256 | Payload | Payload Size / SHA-256 | Resulting PlayGuard `grf_a` (`0x5567`) |
+|---|---|---:|---|---:|---|
+| **23** (`0x17`, local) | `96eternal261169.thor` | — | `System\itemInfo_true.lub` | `19,461,242 B` `4692d7d295cfb3bb…` | `5928eefa0f7af4e29123882b0c29ebbff513b357a475bde06e7d6d259d06ed1b` |
+| **24** (`0x18`) | `97eternal261169.thor` | `1,803,077 B` `78be1d278488acbb…` | `[root] System\itemInfo_true.lub` | `19,462,147 B` `19d6473fe37e6ce5…` | `a1f855642567dd941a53f96dec7e672b15649f6d66652ae159cb299b5fe441a0` |
+| **25** (`0x19`, head) | `98eternal261169.thor` | `1,803,077 B` `27b322dc9c78c157…` | `[root] System\itemInfo_true.lub` | `19,462,147 B` `791796580a698da7…` | **`2df4e0d4c8ef55d94ea5c9283785bb15b7436c09c83e6330903b0debead1f703`** |
+
+### Discovery Trail (Patches 24–25)
+
+| Subsystem | Search Anchor Used | Found At | Observed | Conclusion & Verification |
+|---|---|---|---|---|
+| Patcher Feed | `ELY\x00` overlay in `Eternal Patcher.exe` | `http://file1.serveftp.net/eternal/plist.txt` | Head moved from `23` to `25` (`97eternal261169.thor`, `98eternal261169.thor`) | 2 new patches above local `rag.dat = 23` (`PROVEN (Offline)`) |
+| `.thor` Payloads | `check_patcher.py --inspect` (in-memory) | `http://file1.serveftp.net/eternal/data/9{7,8}eternal261169.thor` | Single entry `[root] System\itemInfo_true.lub` (`19,462,147 B`) in both archives | Content-only; zero DLL/EXE/GRF changes (`PROVEN (Offline)`) |
+| `0x5564 → 0x5567` `grf_a` | `xxh3_128` over 9-file list (`eo_grfhash.py`) | Local 8 files + in-memory `itemInfo_true.lub` | Local baseline reproduced Patch 23 `5928eefa…d1b`; Patch 25 yields `2df4e0d4…1f703` | Updated [`eoPlayGuard/config.txt`](tools/openkore/eoPlayGuard/config.txt) (`PROVEN (Offline)`) |

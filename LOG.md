@@ -1,5 +1,16 @@
 # Wiki Change Log
 
+## 2026-11-29 — Audited Eternal-Origin Patches 24–25 (`0x18`–`0x19`), Updated PlayGuard `grf_a`, & Completed Rune Classic SHA-256 Table
+
+- Ran 2-stage read-only patch check across all 3 live client folders (`RoRe_v6`, `Rune-Ro`, `Eternal-Origin`):
+  - **Eternal-Origin**: Detected 2 new patches on `http://file1.serveftp.net/eternal/plist.txt` above local `rag.dat = 23`:
+    - Patch 24 (`0x18`, `97eternal261169.thor`, `1,803,077 B`, `sha256:78be1d278488acbb`) → `System\itemInfo_true.lub` (`19,462,147 B`, `sha256:19d6473fe37e6ce5`) → PlayGuard `grf_a = a1f855642567dd941a53f96dec7e672b15649f6d66652ae159cb299b5fe441a0`.
+    - Patch 25 (`0x19`, `98eternal261169.thor`, `1,803,077 B`, `sha256:27b322dc9c78c157`) → `System\itemInfo_true.lub` (`19,462,147 B`, `sha256:791796580a698da7`) → PlayGuard `grf_a = 2df4e0d4c8ef55d94ea5c9283785bb15b7436c09c83e6330903b0debead1f703`.
+    - Confirmed **content-only** (`PlayGuard.dll`, `Rag.exe`, `map_cache.grf`, and all 7 GRFs unchanged), updated `grf_a` in [`servers/eternal-origin/tools/openkore/eoPlayGuard/config.txt`](servers/eternal-origin/tools/openkore/eoPlayGuard/config.txt), and sanitized the hardcoded default `--target` path in [`servers/eternal-origin/tools/python/eo_grfhash.py`](servers/eternal-origin/tools/python/eo_grfhash.py).
+  - **Rune Classic**: Confirmed local (`Rune.dat = 32`) and remote (`Patch 33`) match wiki; added verified SHA-256 prefixes for `gepard.dll`, `rune-ro.exe`, `patch.grf`, and `gepard.grf` to [`servers/rune-classic/README.md`](servers/rune-classic/README.md).
+  - **RoRe (`RoRe_v6`)**: Confirmed local folder matches Patch 82 (`0x52`, `b1da3292`); remote feed returned `HTTP 521` at audit time.
+- Updated [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md), [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md), [`servers/rune-classic/README.md`](servers/rune-classic/README.md), [`README.md`](README.md), and [`INDEX.md`](INDEX.md).
+
 ## 2026-11-28 — Verified Rune Classic Patch 33 (`.craft`, Content-Only) & Confirmed Eternal-Origin Up to Date (Patch 23)
 
 - Downloaded and decrypted Rune Classic Patch 33 (`https://patch.rune-classic.com/data/patch_25691127_174152.craft`, `734,292 B`, SHA-256 `9fb08230…7ecce1`):
