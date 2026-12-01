@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+# compiled probes / build artefacts (never committed)
+servers/rore-rewrite/tools/**/*.exe
+servers/rore-rewrite/tools/**/*.obj
+servers/rore-rewrite/tools/evidence/
