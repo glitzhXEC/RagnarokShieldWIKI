@@ -1,6 +1,6 @@
 # RagnarokShieldWIKI
 
-> **LLM-First Reverse Engineering Knowledge Base** for Ragnarok Online private-server shields (`rog_shield` and future targets), GRF container decryption, and verified offline/live research tools.
+> **LLM-First Reverse Engineering Knowledge Base** for Ragnarok Online private-server shields (`rog_shield`, `gepard.dll`, `PlayGuard.dll`, and future targets), GRF container decryption, and verified offline/live research tools.
 
 ---
 
@@ -25,12 +25,13 @@ RagnarokShieldWIKI/
 │   └── gepard/                # Gepard Shield + RoPlay bypass mechanics (reusable across servers)
 ├── guides/                    # Cross-server methodologies & reusable tooling
 │   ├── patcher/               # Standard 2-stage patch check, ThorPatcher (.thor) & CraftMaker (.craft) tools
-│   └── capture/               # Generic packet-capture playbook, pktmon wrapper (capture.ps1) & pcapng tools
+│   ├── capture/               # Generic packet-capture playbook, pktmon wrapper (capture.ps1) & pcapng tools
+│   └── openkore/              # Multi-server OpenKore profile standard (profiles/<slug>/, CLI isolation, hold rules)
 └── servers/
     ├── rore-rewrite/          # RoRe : Rewrite The Story (RoRe_v6 + rog_shield.dll)
     │   ├── README.md          # Server overview, build timeline, quick commands
     │   ├── rog-shield/        # Protocol, attestation, 0x0C5x, anti-cheat, playbook, corrections
-    │   │   └── patches/       # Per-patch deltas (Baseline 9e480bbd, Patch 42, 57, 70)
+    │   │   └── patches/       # Per-patch deltas (Baseline 9e480bbd, Patch 42, 57, 70, 86)
     │   ├── grf/               # GRF v2/v3 structure, Gravity DES, GRF Editor PRGA + key
     │   └── tools/             # Curated working Python scripts, C probes, native C port, grftool
     ├── rune-classic/          # Rune Classic (Rune-Ro + gepard.dll + cps.dll)
@@ -51,6 +52,6 @@ RagnarokShieldWIKI/
 
 | Server | Shield | Latest Documented Patch | GRF Status | Entry Point |
 |---|---|---|---|---|
-| **RoRe : Rewrite The Story** (`rore-rewrite`) | `rog_shield.dll` (X25519 + ChaCha20-Poly1305 + HMAC + LiveProof VM) | **Patch 82** (`0x52`, 2026-11-28 content-only; `rog_shield.dll` unchanged at **Patch 70** `b1da3292`) | **Solved** (v2/v3, Gravity DES + GRF Editor PRGA) | [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md) |
-| **Rune Classic** (`rune-classic`) | `gepard.dll` (**Bypassed** via 8 B `0x0825` + `0x0AF5`) | **Patch 33** (`2026-11-28` content-only; `gepard.dll`/GRFs unchanged) | **Solved** (v2, RC4-PRGA + static `cps.dll+0x296A4` S-box) | [`servers/rune-classic/README.md`](servers/rune-classic/README.md) |
-| **Eternal-Origin** (`eternal-origin`) | `PlayGuard.dll` (`0x556x` + `PGAS`) + `map_cache.grf` (`Hwban-V3`) | **Patch 25** (`0x19`, 2026-11-29 content-only — updates `itemInfo_true.lub` & `grf_a`; `PACKETVER 20250716`) | **Case Study** (`ro-patch`/`ro-main` plain; `data`/`ro-style` PRGA + `ks79`; `0x5564`/`0x5560`/`0x5561` solved) | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) |
+| **RoRe : Rewrite The Story** (`rore-rewrite`) | `rog_shield.dll` (X25519 + ChaCha20-Poly1305 + HMAC + LiveProof VM) | **Patch 89** (`0x59`, 2026-12-01 content-only; **`rog_shield.dll` updated at Patch 86 `783a6b6f`**) · live Patch 86 login 2026-12-01 | **Solved** (v2/v3, Gravity DES + GRF Editor PRGA) | [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md) |
+| **Rune Classic** (`rune-classic`) | `gepard.dll` (**Bypassed** via 8 B `0x0825` + `0x0AF5`) | **Patch 33** (`2026-11-28` content-only; re-verified 2026-12-01, `gepard.dll`/GRFs unchanged) | **Solved** (v2, RC4-PRGA + static `cps.dll+0x296A4` S-box) | [`servers/rune-classic/README.md`](servers/rune-classic/README.md) |
+| **Eternal-Origin** (`eternal-origin`) | `PlayGuard.dll` (`0x556x` + `PGAS`) + `map_cache.grf` (`Hwban-V3`) | **Patch 26** (`0x1A`, 2026-12-01 content-only — updates `itemInfo_true.lub` & `grf_a`; `PACKETVER 20250716`) | **Case Study** (`ro-patch`/`ro-main` plain; `data`/`ro-style` PRGA + `ks79`; `0x5564`/`0x5560`/`0x5561` solved) | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) |

@@ -39,35 +39,37 @@ Cross-server operational playbooks and read-only tooling (patch inspection, pass
 | **Packet Capture Playbook** | [`guides/capture/01-packet-capture-playbook.md`](guides/capture/01-packet-capture-playbook.md) | Generic cross-server passive capture methodology: `pktmon` filters, dedupe + SYN-direction reassembly, RO frame-splitting table, gate/opcode identification, OpenKore deltas, pitfalls, and checklists |
 | **Capture Script** | [`guides/capture/capture.ps1`](guides/capture/capture.ps1) | Elevated `pktmon` wrapper: `start/stop/convert/status`, IP/CIDR or port filters, optional DNS, configurable pkt-size and multi-file size |
 | **Capture Analysis Tool** | [`guides/capture/pcap_tools.py`](guides/capture/pcap_tools.py) | Stdlib `pcapng` reader: `flows` (SYN-normalised, payload-sorted), `frames` (RO frame split with fixed-length table), `hex` (raw dumps) |
+| **OpenKore Multi-Server Profiles** | [`guides/openkore/01-multi-server-profiles.md`](guides/openkore/01-multi-server-profiles.md) | Standard `profiles/<server-slug>/` folder layout, source-verified `--control="profiles\<slug>;control" --sys=... --logs=...` launcher (`Settings.pm`/`profiles.pl`), plugin/inheritance isolation, safe placeholder rules, and `pinCode 0` vs `1` character-select hold recipes |
 
 ---
 
 ## Server: RoRe : Rewrite The Story (`servers/rore-rewrite/`)
 
-Source research: `RoReClassic Rewrite` (status as of 2026-11-28, Patch 82 `0x52` content-only; `rog_shield.dll` unchanged at Patch 70 `b1da3292`).
+Source research: `RoReClassic Rewrite` (status as of 2026-12-01, **Patch 86 `0x56` `rog_shield.dll` `783a6b6f`** + Patch 89 `0x59` content-only `itemInfo.lua`).
 
 | Category | Page | Summary |
 |---|---|---|
-| **Overview** | [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md) | Server identity, game TCP endpoints, full patch timeline (Baseline → Patch 42 → 57 → 70), status matrix |
+| **Overview** | [`servers/rore-rewrite/README.md`](servers/rore-rewrite/README.md) | Server identity, game TCP endpoints, full patch timeline (Baseline → Patch 42 → 57 → 70 → 86 → 89), status matrix, and the 2026-12-01 live Patch 86 session |
 | **Rog Shield Core** | [`01-architecture-and-protocol.md`](servers/rore-rewrite/rog-shield/01-architecture-and-protocol.md) | 3-layer stack, X25519 + RSHS2 (48 B hello), HKDF-Expand (`0x01`), RFC 8439 ChaCha20-Poly1305, state machine, test vectors |
-| **Rog Shield Core** | [`02-attestation-and-hwid.md`](servers/rore-rewrite/rog-shield/02-attestation-and-hwid.md) | Attestation frame, 175 B HMAC proof, AttestKey mode 1/2, `RSDHASH1` DllSelfHash, HWID/id8 formulas, Patch 70 `\|q=` (12 variants + host-exe `B`), `dev_token.bin`, flags |
-| **Rog Shield Core** | [`03-control-plane-0c5x.md`](servers/rore-rewrite/rog-shield/03-control-plane-0c5x.md) | `0x0C50`..`0x0C65`, `RSHB` (52 B), `RSUP` (100 B), `RSMC` (116 B + Patch 57/70 status/kind=1 fixes), `0x0C5B` LiveProof VM (29 opcodes) + `RSLP` (116 B), `0x0C57` notice codes |
+| **Rog Shield Core** | [`02-attestation-and-hwid.md`](servers/rore-rewrite/rog-shield/02-attestation-and-hwid.md) | Attestation frame, 175 B HMAC proof, AttestKey mode 1/2, `RSDHASH1` DllSelfHash, HWID/id8 formulas, Patch 70 `\|q=` (12 variants) + **Patch 86 `\|q=` (11 variants, parameter table; live-accepted 2026-12-01)**, host-exe `B`, `dev_token.bin`, flags |
+| **Rog Shield Core** | [`03-control-plane-0c5x.md`](servers/rore-rewrite/rog-shield/03-control-plane-0c5x.md) | `0x0C50`..`0x0C65`, `RSHB` (52 B), `RSUP` (100 B, `status=2` prevents code 17), `RSMC` (116 B + Patch 57/70 status/kind=1 fixes), `0x0C5B` LiveProof VM (29 opcodes, **observed live 187 B on 2026-12-01**) + `RSLP` (116 B), `0x0C57` notice codes |
 | **Rog Shield Core** | [`04-anti-cheat-and-forensics.md`](servers/rore-rewrite/rog-shield/04-anti-cheat-and-forensics.md) | BotWatch W1–W15, loopback/XKore detection, input hooks (`WH_KEYBOARD_LL`/`WH_MOUSE_LL`), RDP/screen-viewer forensics, Discord webhooks (redacted), negative findings |
 | **Playbook** | [`05-static-inspection-playbook.md`](servers/rore-rewrite/rog-shield/05-static-inspection-playbook.md) | 8-step offline static inspection workflow, anchor table, and quick Python scanner template for new patches |
 | **Pitfalls** | [`06-corrections-and-pitfalls.md`](servers/rore-rewrite/rog-shield/06-corrections-and-pitfalls.md) | Consolidated list of myths/bugs that broke earlier analysis (frame tag order, HKDF `0x01`, recv ctr=1, RSMC status, 0x0C5B seed dword, etc.) |
-| **OpenKore** | [`07-openkore-integration.md`](servers/rore-rewrite/rog-shield/07-openkore-integration.md) | Pure-Python Patch-70 relay (`rore_proxy3.py`) ↔ OpenKore setup, `RagexeRE_2021_11_03.pm`, `charfix.pl`, 16 `recvpackets_rore.txt` overrides, and troubleshooting (no viewer) |
+| **OpenKore** | [`07-openkore-integration.md`](servers/rore-rewrite/rog-shield/07-openkore-integration.md) | Pure-Python Patch-70/86 relay (`rore_proxy3.py`) ↔ OpenKore setup (`XKore 0`), `RagexeRE_2021_11_03.pm`, `charfix.pl`, `autocreate`, 16 `recvpackets_rore.txt` overrides, **live Patch 86 login → create → map → logout (2026-12-01)**, and troubleshooting |
 | **Patch Delta** | [`patches/patch-baseline-9e480bbd.md`](servers/rore-rewrite/rog-shield/patches/patch-baseline-9e480bbd.md) | Baseline / Manual patch (`9e480bbd`): mode 1 AttestKey, 32 B hello, original `.text` RVAs, live DllSelfHash |
 | **Patch Delta** | [`patches/patch-42-f492a0d4.md`](servers/rore-rewrite/rog-shield/patches/patch-42-f492a0d4.md) | Patch 42 (`0x2A`, `f492a0d4`): `.ggk` section, code-bound AttestKey mode 2, BotWatch W1–W10, MemCheck `0x0C5A` |
 | **Patch Delta** | [`patches/patch-57-7e2c3890.md`](servers/rore-rewrite/rog-shield/patches/patch-57-7e2c3890.md) | Patch 57 (`0x39`, `7e2c3890`): `0x0C5B` LiveProof VM, enforcing RSMC `status=0` + code 15, posted-key blocking, W11–W14 |
 | **Patch Delta** | [`patches/patch-70-b1da3292.md`](servers/rore-rewrite/rog-shield/patches/patch-70-b1da3292.md) | Patch 70 (`0x46`, `b1da3292`): 48 B RSHS2 hello, `\|q=` 12 variants + `RoRe_Client.exe` slice `B`, `\|sv=1`, `dev_token.bin`, `0x52311` log gate, W15/RDP forensics + 2026-11-28 Patches 73–82 (`0x52`, content-only) |
+| **Patch Delta** | [`patches/patch-86-783a6b6f.md`](servers/rore-rewrite/rog-shield/patches/patch-86-783a6b6f.md) | Patch 86 (`0x56`, `783a6b6f`, **CURRENT**): rotated `AttestKey`/`DllSelfHash`/`RSHS2` Key `A` (`b22d4739…`) & `\|q=` (11 variants, **352/352** oracle-verified + **live login 2026-12-01**), `NtQuerySystemInformation` + SID/DACL handle audit, expanded remote-desktop list, SIGNO/HookDLL checks + Patch 89 (`0x59`, content-only) |
 | **GRF** | [`servers/rore-rewrite/grf/grf-decryption.md`](servers/rore-rewrite/grf/grf-decryption.md) | RoRe `DATA.ini` load order, GRF v2/v3 headers & tables, Gravity keyless DES (`data.grf`), GRF Editor PRGA + `cps.dll+0x296A4` key (`retro_*.grf`), `grftool` usage |
-| **Tools** | [`servers/rore-rewrite/tools/README.md`](servers/rore-rewrite/tools/README.md) | Full catalog and usage commands for curated real tools (`python/`, `c-probes/`, `native/`, `grftool/`) |
+| **Tools** | [`servers/rore-rewrite/tools/README.md`](servers/rore-rewrite/tools/README.md) | Full catalog and run-from-wiki commands for curated real tools (`python/`, `c-probes/`, `native/`, `grftool/`); `python/_paths.py` auto-detects the client folder / DLL / probes |
 
 ---
 
 ## Server: Rune Classic (`servers/rune-classic/`)
 
-Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` & patcher feed (2026-11-28, Patch 33 content-only; `gepard.dll` & GRFs unchanged from `Rune.dat = 32`).
+Verified directly against live `Rune-Ro` & patcher feed (2026-11-28, re-verified 2026-12-01; local `Rune.dat = 32` / remote Patch 33 content-only; `gepard.dll` & GRFs unchanged).
 
 | Category | Page | Summary |
 |---|---|---|
@@ -81,12 +83,13 @@ Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` & patch
 
 ## Server: Eternal-Origin (`servers/eternal-origin/`)
 
-Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` & patcher feed (2026-11-29, local `rag.dat = 23` / remote **Patch 25 `0x19`** content-only, `PACKETVER 20250716`).
+Verified directly against live `Eternal-Origin` & patcher feed (2026-12-01, local `rag.dat = 25` / remote **Patch 26 `0x1A`** content-only, `PACKETVER 20250716`).
 
 | Category | Page | Summary |
 |---|---|---|
-| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory (Patch 23 local / Patch 25 remote, `PACKETVER 20250716`), endpoints (`168.222.60.40:{6900,6121,5121}`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`), and Patches 24–25 `grf_a` audit |
+| **Overview** | [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md) | Verified target file inventory (Patch 25 local / Patch 26 remote, `PACKETVER 20250716`), endpoints (`168.222.60.40:{6900,6121,5121}`), protection stack (`PlayGuard.dll` + `map_cache.grf` + WinLicense `Rag.exe`), and Patches 24–26 `grf_a` audit |
 | **PlayGuard & Hwban** | [`servers/eternal-origin/playguard/01-playguard-and-hwban.md`](servers/eternal-origin/playguard/01-playguard-and-hwban.md) | Full Login→Char→Map flow, `0x5560..0x5568` layouts, `identity` closed-form derivation, `HWID`/`session_key`/`0x5561` proof formulas, no RO packet encryption, `PGAS`/`PG-C=`, `moniter_ws`, `map_cache.grf`, and `0x6F3D`/`.31:25603` corrections |
 | **OpenKore** | [`servers/eternal-origin/playguard/02-openkore-integration.md`](servers/eternal-origin/playguard/02-openkore-integration.md) | Direct OpenKore (`XKore 0`) + `eoPlayGuard` plugin: login/char/map sequence, `0x5560`/`0x5561`/`0x5568`, fake `profile_*`, `0x0BF6 -1`, `recvpackets_eo.txt`, OOB helper, and troubleshooting |
 | **GRF Case Study** | [`servers/eternal-origin/grf/grf-case-study.md`](servers/eternal-origin/grf/grf-case-study.md) | Plain zlib (`ro-patch`/`ro-main`) vs WinLicense-blocked GRF Editor PRGA (`data.grf`/`ro-style.grf`, CRC `0x25F7D264`), known-plaintext keystream attack, disguised `map_cache.grf`, `rag.dat` decode, and solved `0x5564 → 0x5567` GRF hash challenge |
 | **Tools** | [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md) | Curated tools: `grf_table.py`, `eo_grfhash.py`, `eo_hwid.py`, `make_spoof_hwid.py`, `make_block1.py`, `compare_packets.py`, `openkore/` plugin + `recvpackets_eo.txt` + `install.ps1`, `powershell/capture_oob.ps1` |
+| **OpenKore Package** | [`servers/eternal-origin/tools/openkore/README.md`](servers/eternal-origin/tools/openkore/README.md) · [`eoPlayGuard/README.md`](servers/eternal-origin/tools/openkore/eoPlayGuard/README.md) | OpenKore install workflow (`install.ps1`) and `eoPlayGuard` plugin setup/config reference |
