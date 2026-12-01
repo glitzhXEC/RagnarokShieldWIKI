@@ -35,6 +35,12 @@ sub new {
 	# silently ignored and the login appears to disconnect.
 	$self->{packet_lut}{account_server_info} = '0AC4';
 
+	# Gepard Shield init challenge (0x4753, 36 B) sent by the login server
+	# right after 0x0064. Must be registered here so PacketParser dispatches
+	# to Network::Receive::gepard_request instead of logging Unknown switch
+	# and stalling login before 0x0AC4.
+	$self->{packet_list}{'4753'} = ['gepard_request', 'a*', [qw(data)]];
+
 	# Rune Classic map-login packet.
 	# Layout (88 bytes):
 	#   [0]  18 0B

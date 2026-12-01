@@ -1,6 +1,6 @@
 # Rune Classic GRF Decryption & Extraction Guide
 
-> **Status:** `PROVEN (Offline)` — Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` on **2026-11-25** (`data.grf`, `patch.grf`, `gepard.grf`, `cps.dll`).
+> **Status:** `PROVEN (Binary / Offline)` — Verified directly against live `Rune-Ro` on **2026-11-25** (`data.grf`, `patch.grf`, `gepard.grf`, `cps.dll`; re-verified 2026-12-01).
 > **Key Breakthrough (Updated 2026-11-25):** Earlier notes recovered the 256-byte S-box from an 802 MB process memory dump (`perm_183`). Direct binary verification proved that **`Rune-Ro\cps.dll` stores the exact 260-byte obfuscated S-box at file offset `0x296A4`**, so the key can be extracted **100% statically offline** without ever running the game or taking a memory dump.
 
 ---
@@ -50,7 +50,7 @@ filename\0 (CP949) + comp(u32) + align(u32) + dec(u32) + flags(u8) + offset(u32)
   import hashlib, struct
   from pathlib import Path
 
-  cps = Path(r"C:\Users\glitz\OneDrive\Desktop\Rune-Ro\cps.dll").read_bytes()
+  cps = Path(r"<CLIENT_DIR>\cps.dll").read_bytes()
   blob = cps[0x296A4 : 0x296A4 + 260]
   n = struct.unpack_from("<i", blob, 0)[0] & 0xFFFFFFFF
   sbox = bytearray(256)
@@ -94,9 +94,9 @@ def decrypt_rune_entry(sbox: bytes, size_decompressed: int, encrypted: bytes) ->
 
 ---
 
-## 5. Character Encoding Rules (Important for Tools & Viewers)
+## 5. Character Encoding Rules (Important for Tools)
 
-- **GRF filenames:** Stored in **CP949 (EUC-KR)**. Index both Unicode CP949 and Latin-1 (`Encoding.Latin1.GetString(rawBytes)`) views so path lookups match roBrowser's built-in Latin-1 path constants.
+- **GRF filenames:** Stored in **CP949 (EUC-KR)**. Index both Unicode CP949 and Latin-1 (`Encoding.Latin1.GetString(rawBytes)`) views so path lookups match raw Latin-1 client path constants.
 - **Text contents (Thai client):** `data\msgstringtable.txt`, chat, NPC text, and item display names are **CP874 (`windows-874`)**, even though `clientinfo.xml` says `euc-kr`.
 - **Resource paths inside Lua/tables (`*resnametable.txt`, `System/Rune/itemInfo_true.lua`):** Decode as `windows-1252` (Latin-1 view of CP949), **not** CP874. Do **not** transcode `.lub` bytecode files.
 
@@ -118,18 +118,18 @@ Source and S-box live in [`../tools/grftool/`](../tools/grftool/) (`.NET 10` C# 
 cd servers\rune-classic\tools\grftool
 
 # 1) Search inside data.grf
-dotnet run -- find "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\data.grf" "cursors.spr"
+dotnet run -- find "<CLIENT_DIR>\data.grf" "cursors.spr"
 
 # 2) Extract & decrypt a single file
-dotnet run -- get "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\data.grf" "cursors.spr" "out\cursors.spr"
+dotnet run -- get "<CLIENT_DIR>\data.grf" "cursors.spr" "out\cursors.spr"
 
 # 3) Extract & decrypt every entry in a GRF
-dotnet run -- extract "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patch.grf" "out\patch_extracted"
+dotnet run -- extract "<CLIENT_DIR>\patch.grf" "out\patch_extracted"
 
 # 4) Serve decrypted GRFs over HTTP (priority: patch -> gepard -> data)
 dotnet run -- serve `
-  "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patch.grf" `
-  "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\gepard.grf" `
-  "C:\Users\glitz\OneDrive\Desktop\Rune-Ro\data.grf" `
+  "<CLIENT_DIR>\patch.grf" `
+  "<CLIENT_DIR>\gepard.grf" `
+  "<CLIENT_DIR>\data.grf" `
   --sbox rune_grf_sbox.bin --port 8080
 ```

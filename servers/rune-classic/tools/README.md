@@ -1,6 +1,6 @@
 # Curated Real Tools — Rune Classic (`rune-classic`)
 
-> Real working GRF decryption tools copied from `XghostKore\cases\rune-classic\tools\` and verified against live `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-25).
+> Curated GRF decryption and OpenKore (`kRO_RuneRO`) tools verified against live `Rune-Ro` (Patch 32 local / Patch 33 remote, re-verified 2026-12-01).
 
 ---
 

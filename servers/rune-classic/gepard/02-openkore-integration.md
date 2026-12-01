@@ -16,13 +16,15 @@
    - `src/Network/Receive.pm` → `login_pin_code_request` (`0x08B9` flags `0` & `7`)
    - `src/Network/DirectConnection.pm` → char-select branch
 5. Add `[Rune Classic - Rune RO (Thailand)]` to `tables/servers.txt` (`pinCode 1`, `charBlockSize 175`).
-6. Configure `control/config.txt` (`XKore 0`, `server 0`, `char 0`, `loginPinCode <pin>`).
+6. Create `profiles/rune-classic/config.txt`, `profiles/rune-classic/sys.txt` (**without** `profiles` or `charfix` in `loadPlugins_list`), and `profiles/rune-classic/timeouts.txt` (see §5). Add `loginPinCode <real-pin>` only for full-login runs.
 
 ---
 
 ## 2. Core OpenKore Hooks (3 Small Edits)
 
 ### 2.1 `src/Network/Receive.pm` — `gepard_request` (`0x4753`)
+> **Important:** `0x4753` requires **both** the `$self->{packet_list}{'4753'} = ['gepard_request', 'a*', [qw(data)]]` registration (already included in [`Receive/kRO/RuneRO.pm`](../tools/openkore/Receive/kRO/RuneRO.pm)) **and** the handler below — without `packet_list` registration, OpenKore logs `Unknown switch: 4753` and login stalls before `0x0AC4`.
+
 Send the 8-byte `0x0825` bypass and immediately replay `0x0064`:
 ```perl
 sub gepard_request {
@@ -44,7 +46,8 @@ In both the `flag == 0` (PIN OK) and `flag == 7` (PIN disabled) branches, send `
 ```perl
 if ($masterServer->{serverType} eq 'kRO_RuneRO' && $net->{runeCharSelect}) {
 	$net->{runeCharSelect} = 0;
-	$messageSender->sendCharLogin($config{char});
+	$messageSender->sendCharLogin($config{char})
+		if (defined $config{char} && $config{char} ne '');
 }
 ```
 
@@ -78,9 +81,9 @@ Full source files: [`../tools/openkore/Send/kRO/RuneRO.pm`](../tools/openkore/Se
 
 ---
 
-## 4. Generating `tables/kRO/recvpackets_rune.txt`
+## 4. `tables/kRO/recvpackets_rune.txt`
 
-Never hand-build the packet table. Always start from `tables/kRO/Ragexe_2021_11_03/recvpackets.txt` and apply the measured overrides:
+**Recommended:** Copy the canonical prebuilt [`../tools/openkore/recvpackets_rune.txt`](../tools/openkore/recvpackets_rune.txt) directly (exact SHA-256 match). If regenerating from `tables/kRO/Ragexe_2021_11_03/recvpackets.txt`, include all **13** measured overrides (including `0825` and `0AF5`; note the 1-line comment header differs from the canonical 7-line header, though packet entries are identical):
 
 ```python
 from pathlib import Path
@@ -99,6 +102,8 @@ for line in std.read_text(encoding="utf-8", errors="replace").splitlines():
             pass
 
 table.update({
+    0x0825: 8,    # RoPlay Gepard bypass (C->S, 8 B)
+    0x0AF5: 8,    # ROPLAY_IDENTIFY (C->S, 8 B; stock is 3)
     0x0B18: 88,   # custom accept-enter
     0x5395: 12,   # custom RoPlay ack
     0x082D: -1,   # variable char-list header
@@ -147,22 +152,55 @@ itemListType 1
 ignoreAntiCheatWarning 0
 ```
 
-### `control/config.txt`
+### `profiles/rune-classic/sys.txt` (Required — Keep Stock Utilities like `reconnect`, Exclude `profiles` & `charfix`)
 ```ini
+loadPlugins 2
+loadPlugins_list macro,breakTime,raiseStat,raiseSkill,map,reconnect,eventMacro,item_weight_recorder,xconf,OTP,LatamChecksum,AdventureAgency,LATAMTranslate
+```
+*(Keeping `reconnect` ensures dropped char/map sockets auto-reconnect. If `profiles` remains in `loadPlugins_list`, launching with `--control` without `--profile` hangs silently at the interactive profile menu. See [`guides/openkore/01-multi-server-profiles.md`](../../../guides/openkore/01-multi-server-profiles.md).)*
+
+### `profiles/rune-classic/timeouts.txt` (For Mode B Hold)
+```ini
+charlogin 86400
+```
+
+### `profiles/rune-classic/config.txt` - Mode A: Full Login (Default, Enters Map)
+
+> **Default:** Mode A. Use Mode B only when the operator explicitly requests a hold at the character list; otherwise the normal flow continues to the map.
+
+```ini
+master Rune Classic - Rune RO (Thailand)
 server 0
 char 0
 XKore 0
-loginPinCode <pin>
+# Avoid the stock "Compile portals?" console prompt on first run.
+portalCompile 1
+# loginPinCode <real-pin>   # NEVER use 0000 as a placeholder - OpenKore sends it literally!
 pauseCharLogin 0
 debugPacket_received 0
 debugPacket_sent 0
 ```
 
+### `profiles/rune-classic/config.txt` - Mode B: Hold at Character Selection (Opt-in Only, No Map Entry)
+```ini
+master Rune Classic - Rune RO (Thailand)
+server 0
+char
+XKore 0
+# Avoid the stock "Compile portals?" console prompt on first run.
+portalCompile 1
+# loginPinCode <real-pin>   # Required at runtime if server sends 0x08B9 flag=1; leave unset if no PIN
+debugPacket_received 0
+debugPacket_sent 0
+```
+- **Why `pauseCharLogin` is omitted in Mode B:** Because Rune Classic sets `pinCode 1`, `Receive.pm` enters `if ($masterServer->{pinCode})` **before** `elsif ($config{pauseCharLogin})`, so `pauseCharLogin` has **no effect**. Holding relies strictly on `char` being unset + the hook 2.2 guard (`if (defined $config{char} && $config{char} ne '')`) + `charlogin 86400`.
+- **Launcher:** `.\start.exe --control="profiles\rune-classic;control" --sys=profiles\rune-classic\sys.txt --logs=profiles\rune-classic\logs` (or add `--no-connect` for an offline smoke test).
+
 ---
 
 ## 6. Verification & Pass Criteria
 
-Expected console sequence:
+### Mode A (Full Login → Map) Expected Console
 ```text
 Connecting to Account Server...
 ... 0AC4 Account Info ...
@@ -174,7 +212,20 @@ Connecting to Map Server...
 You are now in the game
 Your Coordinates: <x>, <y>
 ```
-Pass criteria (5-minute soak): zero `Timeout on Map Server`, zero `Disconnected from Map Server`, zero `Packet Tokenizer: Unknown switch`.
+
+### Mode B Expected Console (Only When the Hold Is Explicitly Selected)
+```text
+Connecting to Account Server...
+... 0AC4 Account Info ...
+Connecting to Character Server...
+Received characters from Character Server
+Waiting for PIN code request
+PIN code is correct.   # (or no PIN requested if flag == 7)
+# Stops here — no 0x0066 sent, no "Connecting to Map Server..."
+```
+Pass criteria:
+- **Mode A (Full Login → Map, 5-minute soak):** zero `Timeout on Map Server`, zero `Disconnected from Map Server`, zero `Packet Tokenizer: Unknown switch`.
+- **Mode B (Hold at Character Selection):** zero `Timeout on Character Server`, no `0x0066` sent, no `Connecting to Map Server...`, zero `Packet Tokenizer: Unknown switch`.
 
 ---
 

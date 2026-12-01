@@ -1,8 +1,8 @@
 # Rune Classic (`rune-classic`)
 
 > **Target:** Rune Classic (`Rune-Ro`, `rune-ro.exe` + `gepard.dll` + `cps.dll`)
-> **Verified Against Live Folder & Patcher Feed:** `C:\Users\glitz\OneDrive\Desktop\Rune-Ro` (2026-11-28, local `Rune.dat = 32` / remote Patch **`33`** content-only)
-> **Scope:** GRF v2 decryption (`PROVEN`) and Gepard/RoPlay protocol bypass (`PROVEN`, roBrowser/viewer material excluded).
+> **Verified Against Live Folder & Patcher Feed:** `<CLIENT_DIR>` (`Rune-Ro`, 2026-11-28, re-verified 2026-12-01; local `Rune.dat = 32` / remote Patch **`33`** content-only)
+> **Scope:** GRF v2 decryption (`PROVEN (Binary / Offline)`) and Gepard/RoPlay protocol bypass (`PROVEN (Binary + Live)`, web/viewer material excluded).
 
 ---
 

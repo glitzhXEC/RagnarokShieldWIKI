@@ -38,8 +38,8 @@ sub new {
 	# recvpackets_rune.txt marks 0AF5 as 3 bytes, which makes the tokenizer
 	# split the real 8-byte packet; define both as 8 bytes so they are
 	# consumed as one packet and can be suppressed.
-	$self->{packet_list}{'0AF5'} = ['roplay_identify', 'v v V', [qw(len magic)]];
-	$self->{packet_list}{'0825'} = ['gepard_bypass', 'v v V', [qw(len hash)]];
+	$self->{packet_list}{'0AF5'} = ['roplay_identify', 'v V', [qw(len magic)]];
+	$self->{packet_list}{'0825'} = ['gepard_bypass', 'v V', [qw(len hash)]];
 
 	return $self;
 }

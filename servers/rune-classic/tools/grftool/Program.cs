@@ -83,13 +83,15 @@ class Program
         {
             Load(new[] { args[1] }, null);
             uint want = uint.Parse(args[2]);
-            foreach (var e in Entries.Where(x => x.ExactOffset >= want - 8 && x.ExactOffset <= want + 8))
+            uint lo = want >= 8 ? want - 8 : 0;
+            uint hi = want <= uint.MaxValue - 8 ? want + 8 : uint.MaxValue;
+            foreach (var e in Entries.Where(x => x.ExactOffset >= lo && x.ExactOffset <= hi))
                 Console.WriteLine($"off={e.ExactOffset} exact={e.ExactOffset == want} flags={e.Flags} comp={e.Compressed} dec={e.Decompressed} path={e.UnicodePath}");
             return;
         }
-        if (args.Length >= 3 && args[0] == "keys") { TestKeys(args[1]); return; }
+        if (args.Length >= 2 && args[0] == "keys") { TestKeys(args[1]); return; }
         if (args.Length >= 3 && args[0] == "findperm") { FindPerm(args[1], args[2]); return; }
-        if (args.Length >= 2 && args[0] == "rle") { RleTest(args[1], args[2], args.Length > 3 ? args[3] : null); return; }
+        if (args.Length >= 3 && args[0] == "rle") { RleTest(args[1], args[2], args.Length > 3 ? args[3] : null); return; }
 
         Load(args.Take(1).ToArray(), null);
         Console.WriteLine("entries=" + Entries.Count + " keys=" + Index.Count);
@@ -99,13 +101,14 @@ class Program
 
     static string FindSbox()
     {
+        var envSbox = Environment.GetEnvironmentVariable("RUNE_SBOX");
         var candidates = new[]
         {
+            envSbox,
             Path.Combine(Directory.GetCurrentDirectory(), "rune_grf_sbox.bin"),
             Path.Combine(AppContext.BaseDirectory, "rune_grf_sbox.bin"),
-            @"C:\Users\glitz\OneDrive\Desktop\X0gepard\tools\rune_grf_sbox.bin",
         };
-        return candidates.FirstOrDefault(File.Exists);
+        return candidates.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
 
     static bool IsEncryptedFile(string file)
@@ -183,7 +186,7 @@ class Program
         while (pos < table.Length)
         {
             int nul = Array.IndexOf(table, (byte)0, pos);
-            if (nul < 0 || nul + 17 > table.Length) break;
+            if (nul < 0 || nul + 18 > table.Length) break;
             var raw = new byte[nul - pos];
             if (raw.Length > 0) Buffer.BlockCopy(table, pos, raw, 0, raw.Length);
             uint sc = BitConverter.ToUInt32(table, nul + 1);
@@ -431,7 +434,7 @@ class Program
                 var sb = new StringBuilder();
                 try
                 {
-                    var re = new Regex(filter, RegexOptions.IgnoreCase);
+                    var re = new Regex(filter, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
                     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     int n = 0;
                     foreach (var e in Entries)
@@ -523,13 +526,20 @@ class Program
         Directory.CreateDirectory(outDir);
         int n = 0, errors = 0;
         var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var outRoot = Path.GetFullPath(outDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         foreach (var e in Entries)
         {
             if (!written.Add(e.UnicodePath)) continue;
             try
             {
                 var rel = e.UnicodePath.Replace('/', '\\').TrimStart('\\');
-                var dest = Path.Combine(outDir, rel);
+                var dest = Path.GetFullPath(Path.Combine(outRoot, rel));
+                if (!dest.StartsWith(outRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    errors++;
+                    if (errors < 10) Console.WriteLine("SKIP unsafe path: " + e.UnicodePath);
+                    continue;
+                }
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 File.WriteAllBytes(dest, GetData(e));
                 if (++n % 5000 == 0) Console.WriteLine($"{n}/{Entries.Count}");

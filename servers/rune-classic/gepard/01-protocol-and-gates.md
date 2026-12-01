@@ -105,6 +105,8 @@ Start from `tables/kRO/Ragexe_2021_11_03/recvpackets.txt` and apply these exact 
 
 | Packet ID | Length | Reason |
 |---|---:|---|
+| `0825` | `8` | RoPlay Gepard bypass (`C→S`, 8 B) |
+| `0AF5` | `8` | `ROPLAY_IDENTIFY` (`C→S`, 8 B; stock is `3`) |
 | `0B18` | `88` | Custom accept-enter (reused kRO ID) |
 | `5395` | `12` | Custom RoPlay ack (consume to avoid desync) |
 | `08B9` | `12` | Fixed PIN packet (no length field) |
