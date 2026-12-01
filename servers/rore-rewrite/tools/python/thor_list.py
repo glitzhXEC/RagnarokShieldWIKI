@@ -80,7 +80,14 @@ def main() -> int:
             digest = hashlib.sha256(payload).hexdigest()[:16]
             print(f"   {name:45s} {uncomp:>9} B  sha256:{digest}")
             if out:
-                dst = out / name
+                out_root = out.resolve()
+                rel = name.replace("\\", "/").lstrip("/")
+                dst = (out_root / rel).resolve()
+                try:
+                    dst.relative_to(out_root)
+                except ValueError:
+                    print(f"   SKIP unsafe path outside extract dir: {name}")
+                    continue
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(payload)
         print()

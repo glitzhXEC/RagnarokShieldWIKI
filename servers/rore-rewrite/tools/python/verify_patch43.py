@@ -26,11 +26,11 @@ from pathlib import Path
 import pefile
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import protocol_ref as P  # noqa: E402
+import _paths  # noqa: E402
 
-GAME_DEFAULT = ROOT / "rore-runtime" / "RoRe_v6"
 DLL_NAME = "rog_shield.dll"
 
 BUILD_SHA = "7e2c3890325c92739a96864b028a6889c4c00f801fcde6c961ab569f80610262"
@@ -119,9 +119,10 @@ def patch_id(game: Path) -> int | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--game-dir", default=str(GAME_DEFAULT))
+    ap.add_argument("--game-dir", default=None,
+                    help="game folder with rog_shield.dll (default: auto-detect)")
     args = ap.parse_args()
-    game = Path(args.game_dir)
+    game = _paths.game_dir(args.game_dir)
     dll = game / DLL_NAME
     if not dll.exists():
         print(f"missing {dll}")

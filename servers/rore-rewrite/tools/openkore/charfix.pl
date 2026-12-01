@@ -27,7 +27,12 @@ use Time::HiRes qw(time);
 
 Plugins::register('charfix', 'pre-create $char and drive RoRe movement', \&on_unload);
 
-my $hooks = Plugins::addHooks(
+my @all_hooks;
+sub _add_hooks { push @all_hooks, Plugins::addHooks(@_); }
+sub _add_hook  { my ($name, $cb) = @_; push @all_hooks, Plugins::addHooks([$name, $cb]); }
+sub _roam_enabled { return (defined $config{charfix_roam} && $config{charfix_roam} ne '0') ? 1 : 0; }
+
+_add_hooks(
 	['Network::connectTo', \&ensure_char],
 	['Network::serverConnect/special', \&ensure_char],
 	['Network::Receive::map_changed', \&drive_map_entry],
@@ -70,7 +75,7 @@ sub relax_watchdogs {
 	$timeout{maplogin}{timeout} = 86400;
 }
 
-Plugins::addHooks(
+_add_hooks(
 	['in_game', sub { relax_watchdogs(); message "charfix: watchdogs relaxed (play/maplogin = 86400)\n", "info"; }],
 	['Network::Receive::map_changed', sub { relax_watchdogs(); }],
 );
@@ -82,11 +87,11 @@ Plugins::addHooks(
 # times after entering the game instead of guessing one timing.
 my $notify_left = 0;
 my $next_notify = 0;
-Plugins::addHook('in_game', sub {
+_add_hook('in_game', sub {
 	$notify_left = 5;
 	$next_notify = 0;
 });
-Plugins::addHook('AI_pre', sub {
+_add_hook('AI_pre', sub {
 	return unless ($net && $messageSender && $notify_left > 0);
 	return unless ($net->getState() == Network::IN_GAME());
 	my $now = time;
@@ -97,16 +102,11 @@ Plugins::addHook('AI_pre', sub {
 	message "charfix: re-sent CZ_NOTIFY_ACTORINIT ($notify_left left)\n", "info";
 });
 
-# RoRe drops a session that stops sending the client tick. roBrowser sends
-# CZ_TICK (0x0360, u32 ms) every 10 s; without a viewer attached nothing was
-# sending it, and the map socket was closed after ~6 minutes. Mirror the tick
-# from the bot itself so the session stays alive either way.
-#
-# mainLoop_pre, not AI_pre: AI_pre only runs while the AI is on "auto", so
-# pausing the bot from the viewer stopped the tick and the server dropped the
-# session ~80 s later (seen at 06:11:02 and 14:41:33, both while paused).
+# RoRe drops a session that stops sending the client tick. Send
+# CZ_TICK (0x0360, u32 ms) every 10 s from mainLoop_pre so the session stays
+# alive even when AI is paused.
 my $next_tick = 0;
-Plugins::addHook('mainLoop_pre', sub {
+_add_hook('mainLoop_pre', sub {
 	return unless ($net && $messageSender && $net->getState() == Network::IN_GAME());
 	my $now = time;
 	return if ($now < $next_tick);
@@ -131,7 +131,7 @@ Plugins::addHook('mainLoop_pre', sub {
 # Every step is a raw CZ_REQUEST_MOVE2 (0x035F) with a real direction nibble,
 # and our own position model is advanced with it.
 
-our $goto_target;        # {x=>,y=>} set by Network::XGhostKore::Control
+our $goto_target;        # optional {x=>,y=>} target from an external control bridge
 our $stand_until = 0;    # pause walking for a moment after standing up from rest
 our $step_interval = 0.4;    # seconds between our steps
 our $attack_interval = 1.0;  # seconds between re-sends of the attack packet
@@ -205,12 +205,6 @@ sub step_to {
 		$char->{pos_to} = { x => $nx, y => $ny };
 	};
 	return 0 if $@;
-	# The server never echoes our own movement, so the browser would show the
-	# character standing still while the bot walks. Mirror the step.
-	eval {
-		my $mapsrv = $Network::XGhostKore::mapServer;
-		$mapsrv->broadcast_self_move($x, $y, $nx, $ny) if $mapsrv;
-	};
 	return 1;
 }
 
@@ -252,7 +246,7 @@ sub _nearest_monster {
 	return ($best, $bd);
 }
 
-Plugins::addHook('AI_pre', sub {
+_add_hook('AI_pre', sub {
 	my $now = time;
 
 	# Heartbeat: proves the plugin is alive even when every branch returns.
@@ -298,7 +292,7 @@ Plugins::addHook('AI_pre', sub {
 	# character to OpenKore. Standing it up here every second, while
 	# OpenKore sat down to rest at low HP, made it sit/stand once a second.
 	my $chase_on = !defined $config{charfix_chase} || $config{charfix_chase} ne '0';
-	my $roam_on  = !defined $config{charfix_roam}  || $config{charfix_roam}  ne '0';
+	my $roam_on  = _roam_enabled();
 	return unless ($goto_target || $chase_on || $roam_on);
 
 	# A sitting character ignores move requests, exactly like the real client.
@@ -384,7 +378,7 @@ Plugins::addHook('AI_pre', sub {
 	# 3) roam: walk to a far random spot to find monsters. The old roam was a
 	# +-2 cell jiggle around the same point, so on a 400x400 field with a
 	# ~14 cell view the bot only fought what wandered next to it.
-	return if (defined $config{charfix_roam} && $config{charfix_roam} eq '0');
+	return unless _roam_enabled();
 	# The panel's "random walk" switch.
 	return if (defined _user_cfg('route_randomWalk') && _user_cfg('route_randomWalk') eq '0');
 	my ($x, $y) = ($char->{pos}{x}, $char->{pos}{y});
@@ -469,21 +463,21 @@ sub _walkable_step {
 # of this driver looked like walk-stop-walk. So OpenKore walks, and its
 # random walk is held off only while this driver's own roam is switched on
 # (charfix_roam 1), so the two never walk at the same time.
-Plugins::addHook('AI_pre', sub {
-	return if (!defined $config{charfix_roam} || $config{charfix_roam} eq '0') && !%user_switch;
+_add_hook('AI_pre', sub {
+	return if !_roam_enabled() && !%user_switch;
 	# Still holding values: the last AI pass died before AI_post. Keep them,
 	# or the zeros would be saved as the user's choice.
 	%user_switch = (route_randomWalk => $config{route_randomWalk})
 		unless %user_switch;
 	$config{route_randomWalk} = 0
-		unless (!defined $config{charfix_roam} || $config{charfix_roam} eq '0');
+		if _roam_enabled();
 });
-Plugins::addHook('AI_post', sub {
+_add_hook('AI_post', sub {
 	return unless %user_switch;
 	$config{$_} = $user_switch{$_} for keys %user_switch;
 	%user_switch = ();
 });
-Plugins::addHook('in_game', sub {
+_add_hook('in_game', sub {
 	message "charfix: movement driver owns walking/attacking (attackAuto=" . ($config{attackAuto} // '') .
 		" route_randomWalk=" . ($config{route_randomWalk} // '') . " from the settings)\n", "info";
 });
@@ -508,7 +502,7 @@ sub _stand_delay {
     return $lo + ($hi > $lo ? rand($hi - $lo) : 0);
 }
 
-Plugins::addHook('AI_pre', sub {
+_add_hook('AI_pre', sub {
     my $now = time;
     my $sitting = ($char && $char->{sitting}) ? 1 : 0;
 
@@ -523,7 +517,7 @@ Plugins::addHook('AI_pre', sub {
 
     # With the native random walk (charfix_roam 0) OpenKore would step off at
     # once: cancel its route/move and keep random walk off until the pause ends.
-    return if (defined $config{charfix_roam} && $config{charfix_roam} ne '0');
+    return if _roam_enabled();
     if (!%stand_saved) {
         $stand_saved{route_randomWalk} = $config{route_randomWalk};
     }
@@ -531,14 +525,17 @@ Plugins::addHook('AI_pre', sub {
     AI::dequeue() while (AI::is('move') || AI::is('route'));
 });
 
-Plugins::addHook('AI_post', sub {
+_add_hook('AI_post', sub {
     return unless %stand_saved;
     $config{route_randomWalk} = $stand_saved{route_randomWalk};
     %stand_saved = ();
 });
 
 sub on_unload {
-	Plugins::delHooks($hooks);
+	for my $h (@all_hooks) {
+		Plugins::delHooks($h) if $h;
+	}
+	@all_hooks = ();
 }
 
 1;

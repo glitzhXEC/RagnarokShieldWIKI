@@ -16,6 +16,8 @@ import uuid
 import winreg
 from pathlib import Path
 
+import _paths
+
 KNOWN = {
     "guid": "05a64f3120",
     "vol": "8842e7bf10",
@@ -47,8 +49,8 @@ def volume_serial(root: str = "C:\\") -> int:
 
 
 def cpuid_values():
-    exe = Path(__file__).with_name("cpuid_probe.exe")
-    if not exe.exists():
+    exe = _paths.probe("cpuid_probe.exe")
+    if exe is None:
         return None, None
     out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=5).stdout
     vals = {}

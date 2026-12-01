@@ -12,13 +12,12 @@ in the official client that is RoRe_Client.exe, not python.exe/OpenKore.
 The built-in B/Q vectors are tied to the exact tools/patch70_q_probe.exe
 binary; regenerate them if that probe is rebuilt.
 
-Still open: the 12 HMAC/SHA variant functions that turn
-(server_pub, client_pub, A, B) into the 16-byte q.  The offline oracle
-tools/patch70_q_probe.exe generates q for validation.
+All 12 HMAC/SHA variant functions (0..11) are implemented and verified
+offline against `patch70_q_probe.exe` (16/16 B + 24/24 q PASS).
 
 Run:
-  python tools/patch70_q.py --selftest
-  python tools/patch70_q.py --host RoRe_Client.exe --nibble 0
+  python servers/rore-rewrite/tools/python/patch70_q.py --selftest
+  python servers/rore-rewrite/tools/python/patch70_q.py --host RoRe_Client.exe --nibble 0
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ import hashlib
 import hmac
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+import _paths
 
 # Constant A: [0x10129A20] XOR [0x101581D4] (16 bytes).
 A = bytes.fromhex("865830d1385d27e87d516492bca9dd9c")
@@ -165,10 +164,23 @@ def q_variant1(server_pub: bytes, client_pub: bytes, b: bytes) -> bytes:
     return q_variant(1, server_pub, client_pub, b)
 
 
-def selftest() -> int:
-    probe = ROOT / "tools" / "patch70_q_probe.exe"
-    if not probe.exists():
-        print(f"missing {probe}")
+def q_quote(server_pub: bytes, client_pub: bytes, host_exe) -> str:
+    """Return the 32-hex `|q=` quote for this host executable (Patch 70)."""
+    if len(server_pub) != 32 or len(client_pub) != 32:
+        raise ValueError("public keys must be 32 bytes")
+    host = Path(host_exe).read_bytes()
+    nibble = server_pub[3] & 0x0F
+    variant = server_pub[0x17] % 12
+    uses_b = "B" in VARIANTS[variant][1] or "B_rev" in VARIANTS[variant][1]
+    b = b_value(host, nibble) if uses_b else bytes(16)
+    return q_variant(variant, server_pub, client_pub, b).hex()
+
+
+def selftest(probe_path: str | None = None) -> int:
+    probe = _paths.probe("patch70_q_probe.exe", probe_path)
+    if probe is None:
+        print("missing patch70_q_probe.exe (build c-probes/patch70_q_probe.c first, "
+              "or pass --probe)")
         return 2
     host = probe.read_bytes()
     bad = 0
@@ -217,11 +229,12 @@ def selftest() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--probe", help="patch70_q_probe.exe (default: search tools/bin, c-probes/bin, ...)")
     ap.add_argument("--host", help="file 0xE6D50 would read (main module)")
     ap.add_argument("--nibble", type=int, default=0)
     args = ap.parse_args()
     if args.selftest or not args.host:
-        return selftest()
+        return selftest(args.probe)
     host = Path(args.host).read_bytes()
     print(b_value(host, args.nibble).hex())
     return 0

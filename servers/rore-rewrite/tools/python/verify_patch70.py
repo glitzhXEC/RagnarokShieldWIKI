@@ -27,16 +27,20 @@ from pathlib import Path
 import pefile
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import protocol_ref as P  # noqa: E402
+import _paths  # noqa: E402
 
-GAME_DEFAULT = ROOT / "rore-runtime" / "RoRe_v6_patch70"
 DLL_NAME = "rog_shield.dll"
 
 BUILD_SHA = "b1da3292b3702286682bae8495411bf2f7911940108f38c18b42a193e402ae83"
 BUILD_SIZE = 1_774_080
 PATCH_ID = 0x46
+# When set (--allow-content-drift) a client folder that received newer
+# content-only patches still verifies: patch_id must be >= 0x46 and the
+# retro_patch.grf identity check is skipped.
+ALLOW_DRIFT = False
 
 ATTEST_KEY = "1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e"
 CODE_HASH = "ff924092e5b73ffdfc443c0062114ea95e82ad0c905fec0c29b810a9801a5e42"
@@ -134,9 +138,9 @@ def patch_id(game: Path) -> int | None:
     except zlib.error:
         return None
     i = body.find(b"patch_id")
-    if i < 0:
+    if i < 0 or i + len("patch_id") + 4 > len(body):
         return None
-    return body[i + len("patch_id") + 3]
+    return struct.unpack_from(">I", body, i + len("patch_id"))[0]
 
 
 def has_text(data: bytes, text: str) -> bool:
@@ -145,9 +149,15 @@ def has_text(data: bytes, text: str) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--game-dir", default=str(GAME_DEFAULT))
+    ap.add_argument("--game-dir", default=None,
+                    help="game folder with rog_shield.dll (default: auto-detect)")
+    ap.add_argument("--allow-content-drift", action="store_true",
+                    help="accept a newer patch_id and a changed retro_patch.grf "
+                         "(content-only patches after this build)")
     args = ap.parse_args()
-    game = Path(args.game_dir)
+    global ALLOW_DRIFT
+    ALLOW_DRIFT = args.allow_content_drift
+    game = _paths.game_dir(args.game_dir)
     dll = game / DLL_NAME
     if not dll.exists():
         print(f"missing {dll}")
@@ -172,8 +182,12 @@ def main() -> int:
           f"chars=0x{ggk.Characteristics:08X}" if ggk else "missing")
     check("image base 0x10000000", base == 0x10000000, hex(base))
     pid = patch_id(game)
-    check("rore.dat patch_id == 0x46", pid == PATCH_ID,
-          hex(pid) if pid is not None else "unreadable")
+    if ALLOW_DRIFT:
+        check("rore.dat patch_id >= 0x46", pid is not None and pid >= PATCH_ID,
+              hex(pid) if pid is not None else "unreadable")
+    else:
+        check("rore.dat patch_id == 0x46", pid == PATCH_ID,
+              hex(pid) if pid is not None else "unreadable")
 
     # 2. RSDHASH1
     off = data.find(b"RSDHASH1")
@@ -238,7 +252,7 @@ def main() -> int:
         check("grf hash descriptor", grf_hash.hex() == GRF_HASH, "grf missing")
 
     patch_grf = game / "retro_patch.grf"
-    if patch_grf.exists():
+    if patch_grf.exists() and not ALLOW_DRIFT:
         check("retro_patch.grf size", patch_grf.stat().st_size == PATCH_GRF_SIZE,
               str(patch_grf.stat().st_size))
         check("retro_patch.grf sha256",

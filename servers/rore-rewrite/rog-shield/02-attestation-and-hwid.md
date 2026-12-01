@@ -1,6 +1,6 @@
 # 02 — Attestation, Proof, HWID, Patch 70 `|q=` & `dev_token.bin`
 
-> **Status:** `PROVEN (Binary + Live)` through Patch 70 (`b1da3292`).
+> **Status:** `PROVEN (Binary + Live)` through Patch 86 (`783a6b6f`) — the live login on 2026-12-01 accepted the attestation frame and the Patch 86 `|q=` model with a synthetic HWID.
 > Immediately after the handshake finishes (`state = 2`), the client **must** send the attestation plaintext as `c2s` frame `counter = 0`. Sending any RO packet first causes the server to drop the connection silently.
 
 ---
@@ -31,7 +31,7 @@ ASCII fields separated by `|` (buffer limit `0x165` = 357 bytes in Patch 70, up 
 
 ## 2. 175-Byte Proof Algorithm (`PROVEN`)
 
-Unchanged from Baseline through Patch 70:
+Unchanged from Baseline through Patch 86:
 
 ```text
 proof = HMAC-SHA256(
@@ -79,9 +79,10 @@ expected = slot[40:72] XOR slot[8:40]   # must equal dll_hash
 | Baseline (`9e480bbd`) | 1 | `c9778dfc7f97321fb1e7c8e19817f332dc747c4d131d9c73e3ca88911a717317` | `498387f5689835f6572d3b65f95812cab4bb34085cc280dae51270e92d6e435c` |
 | Patch 42 (`f492a0d4`) | 2 | `4577944a42f8966eef6634e84342a7c822508688263d8789ddfbbecbc50c209a` | `3e97db89cf49f8b753bbb2afa047af8dc368cf506413fe7ec90f5c3436217de4` |
 | Patch 57 (`7e2c3890`) | 2 | `37b05db2e53735c08652cbd8e66475571a9c8d6b61067e73e0eee6f330cfe9f0` | `23f812e2f32ba5f221a7432d8751ff228b3b2cf9188dbef665f1f3434002c6d9` |
-| **Patch 70 (`b1da3292`)** | **2** | **`1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e`** | **`23cb125fa48f0c4fe176c1f9c03d79e4e60e629781fa0c10d35262cdb8a9fa0a`** |
+| Patch 70 (`b1da3292`) | 2 | `1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e` | `23cb125fa48f0c4fe176c1f9c03d79e4e60e629781fa0c10d35262cdb8a9fa0a` |
+| **Patch 86 (`783a6b6f`)** | **2** | **`2a41b6fea1c26435d7cc62b2b2c8921ff7690d91105348b992f3cbefa5ab4ad2`** | **`9b63dd1b83afc3a7dfc0a997f1245f1d1e313b5e490345e9d7cfba4e4a448e98`** |
 
-`exe_hash` (`c8678726…d730`) and `grf_hash` (`741f84fb…08a2`, `rog_shield.grf`) are unchanged across all four builds.
+`exe_hash` (`c8678726…d730`) and `grf_hash` (`741f84fb…08a2`, `rog_shield.grf`) are unchanged across all five builds.
 
 ---
 
@@ -173,6 +174,36 @@ Every variant follows the same structure:
 
 All 12 variants and `B` are implemented in [`../tools/python/patch70_q.py`](../tools/python/patch70_q.py) and verified **16/16 B** + **24/24 q** against the real DLL (`tools/c-probes/patch70_q_probe.c`), and accepted by the live Patch 70 login server.
 
+> **Patch 86 (`783a6b6f`) Rotation:** `|q=` is regenerated per build. Patch 86 (`0x0EF080`) uses **11 variants** (`server_pub[0x0D] % 11`), `B` nibble `server_pub[0x16] & 0x0F`, 9/11 host-exe bound variants (`0,1,2,3,4,6,8,9,10`), rotated `T1`/`T2` (`0x133A7C`/`0x133A9C`), and rotated key `A = b22d47395bb0b857b7b7f8e58ed90e57`. See [`patches/patch-86-783a6b6f.md`](patches/patch-86-783a6b6f.md).
+
+### 5.3 Patch 86 Variant Parameters (Extracted & Verified)
+
+Selector `server_pub[0x0D] % 11`, nibble `server_pub[0x16] & 0x0F`, same `B` formula with the Patch-86 `T1`/`T2`:
+
+```text
+T1 = [0x01A3,0x01EE,0x01F1,0x018F,0x013E,0x0117,0x01BA,0x0077,
+      0x016E,0x01EF,0x006C,0x00AC,0x0050,0x00AF,0x0139,0x010D]
+T2 = [0xF647,0xF829,0x8FA1,0x63E5,0x926E,0x0D1D,0x02AA,0x149C,
+      0xED64,0x916E,0xF392,0xB971,0x68EE,0xCB99,0x3BF8,0xBC61]
+uses_B = [1,1,1,1,1,0,1,0,1,1,1]
+```
+
+| # | Const | Buffer order (after const) | SHA rounds (A shift, tail) | HMAC key (shift, xor) | MAC slice |
+|---:|---|---|---|---|---|
+| 0 | `dbe01876` | `sp, A_rev, B_rev, cp_rev` | `-7/0x7C`, `6/0x53` | `1, 0x70` | `[15:31]` |
+| 1 | `db781340` | `cp_rev, B, sp_rev, A_rev` | `-4/0xB3`, `-5/0xA8`, `-8/0xC7` | `8, 0xD4` | `[14:30]` |
+| 2 | `f8f61e3c` | `sp, cp, A_rev, B_rev` | `-7/0x92`, `2/0xED`, `7/0x13` | `11, 0xF1` | `[1:17]` |
+| 3 | `93f22552` | `A, sp, B, cp_rev` | `-4/0xB3`, `-1/0x5E` | `12, 0x59` | `[9:25]` |
+| 4 | `9f9f5d50` | `A_rev, cp_rev, sp, B` | `4/0xC3`, `-5/0x6F`, `-2/0xFD`, `2/0x68` | `9, 0xE2` | `[0:16]` |
+| 5 | `7a69b010` | `A_rev, sp_rev, cp` | `-1/0x61` | `15, 0x90` | `[13:29]` |
+| 6 | `4011614b` | `sp, cp_rev, B, A` | `-3/0xA9`, `-6/0xAD` | `15, 0xBB` | `[5:21]` |
+| 7 | `d08d6c91` | `A, sp, cp_rev` | `3/0xFF`, `2/0x77`, `-6/0x86`, `6/0x3A` | `3, 0x6E` | `[14:30]` |
+| 8 | `33ca1b52` | `sp, B, cp_rev, A` | `-5/0xF1`, `-7/0x12`, `2/0x11`, `1/0x98` | `14, 0x34` | `[4:20]` |
+| 9 | `12206c0b` | `B_rev, sp_rev, cp_rev, A` | `2/0x52`, `-3/0xD7` | `11, 0xEE` | `[0:16]` |
+| 10 | `16e6ddff` | `sp_rev, B, cp, A` | `-1/0x87` | `10, 0xD3` | `[1:17]` |
+
+`sp` = `server_pub`, `cp` = `client_pub`, `A` = shared key above, `B` = host slice. Implemented in [`../tools/python/patch86_q.py`](../tools/python/patch86_q.py) and verified **352/352** oracle vectors against the real DLL through [`../tools/c-probes/q86_probe.c`](../tools/c-probes/q86_probe.c) (`PROVEN (Binary / Offline)`). The same model was accepted by the **live login server on 2026-12-01** (synthetic HWID, no `0x0C57 code 4`), so Patch 86 `|q=` is now `PROVEN (Binary + Live)`.
+
 ---
 
 ## 6. Device Token (`rog_shield\dev_token.bin`)
@@ -188,6 +219,6 @@ All 12 variants and `B` are implemented in [`../tools/python/patch70_q.py`](../t
 [40:104]  signature  64-byte ECDSA P-256 (r || s) over SHA-256(token[0:40])
 ```
 
-- Verified against static `ECS1` P-256 public key blob at `0x1012B1E0`.
+- Verified against static `ECS1` P-256 public key blob (`0x1012B1E0` Patch 70 / `0x10135288` Patch 86).
 - **Client is read-only:** No shipped component (Patcher, Client, DLL, or `.thor` packages) creates `dev_token.bin`; it is a manual dev/GM artifact.
 - **Not needed for login:** Its only observed runtime gate is `0x52311` (requires `bit 1` to open/rotate `rog_shield.log`). Without `dev_token.bin`, `rog_shield.log` is never opened and login succeeds normally.

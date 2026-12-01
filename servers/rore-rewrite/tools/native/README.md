@@ -1,9 +1,9 @@
-# native/ — C port of `tools/rore_proto.py`
+# native/ — C port of `../python/rore_proto.py`
 
-> **Patch 70 note (2026-11-25):** this C port is still patch-57 era.  It does
-> not build the new `|sv=1` / `|q=` attestation fields and does not know the
-> patch-70 RVAs.  Do not use it against the live server until `docs/23` and
-> `docs/24` are ported here.
+> **Patch 70 / 86 note (2026-12-01):** this C port is still patch-57 era. It does
+> not build the 48 B `RSHS2` hello or `|sv=1` / `|q=` attestation fields. Do not
+> use it against the live server until [`patch-70-b1da3292.md`](../../rog-shield/patches/patch-70-b1da3292.md)
+> and [`patch-86-783a6b6f.md`](../../rog-shield/patches/patch-86-783a6b6f.md) are ported here.
 
 Self-contained implementation of the RoRe / Rog Shield client protocol. No DLL,
 no OpenSSL, no third-party library.
@@ -11,8 +11,8 @@ no OpenSSL, no third-party library.
 ## Build
 
 ```powershell
-cd C:\Users\glitz\OneDrive\Desktop\yEncryp\RoReClassic Rewrite
-native\build.bat
+cd servers\rore-rewrite\tools\native
+.\build.bat
 ```
 
 `build.bat` calls `vcvars64.bat` and then:
@@ -24,8 +24,7 @@ cl /nologo /O2 /W3 rore_proto.c rore_proto_cli.c /Fe:rore_proto.exe /link ws2_32
 ## Test
 
 ```powershell
-native\rore_proto.exe --selftest
-python tools\rore_native_test.py
+.\rore_proto.exe --selftest
 ```
 
 `--selftest` checks known-answer vectors:
@@ -44,7 +43,7 @@ compares the attestation proof and the record layer in both directions.
 ## Per-build values (patch 42+)
 
 ```powershell
-native\rore_proto.exe --build ..\RoRe_v6\rog_shield.dll ..\RoRe_v6\RoRe_Client.exe ..\RoRe_v6\rog_shield.grf
+.\rore_proto.exe --build <CLIENT_DIR>\rog_shield.dll <CLIENT_DIR>\RoRe_Client.exe <CLIENT_DIR>\rog_shield.grf
 ```
 
 Offline, no `LoadLibrary`, no network. It prints:
@@ -56,10 +55,10 @@ Offline, no `LoadLibrary`, no network. It prints:
   zeroed)`; the slot stores `expected = slot[40:72] ^ slot[8:40]`
 - `exe_hash` / `grf_hash` — plain SHA-256 of those files
 
-The finders mirror `tools/rore_build.py` (instruction patterns, not hard-coded
+The finders mirror `../python/rore_build.py` (instruction patterns, not hard-coded
 RVAs), so replacing the game files is enough for a new shield build.
 
-Expected for the installed patch-42 files (`RoRe_v6`):
+Historical sample output (Patch 42 `f492a0d4`; Patch 70/86 derive their own keys):
 
 ```
 mode       2
@@ -72,8 +71,8 @@ grf_hash   741f84fbd81a10508cf862afd2ead7aef593e8518d0264f29d7c0134531608a2
 ## Socket client
 
 ```powershell
-native\rore_proto.exe --client 127.0.0.1 54321 [client-priv-hex] `
-    --dll ..\RoRe_v6\rog_shield.dll --exe ..\RoRe_v6\RoRe_Client.exe --grf ..\RoRe_v6\rog_shield.grf
+.\rore_proto.exe --client 127.0.0.1 54321 [client-priv-hex] `
+    --dll <CLIENT_DIR>\rog_shield.dll --exe <CLIENT_DIR>\RoRe_Client.exe --grf <CLIENT_DIR>\rog_shield.grf
 ```
 
 With `--dll` the client derives AttestKey (mode 1/2) and the dll hash from the
@@ -95,12 +94,12 @@ data inside the sealed record layer, not RO packets. The memcheck body layout
 ([0:4] magic, [4:8] seq, [8] kind, [9] status, [12:16] rva, [16:20] size,
 [20:24] module base, [24:28] SizeOfImage, [28:44] nonce, [44:76] SHA-256,
 [76:80] flags, [80:84] elapsed, [84:116] HMAC) is documented in
-`docs/19-0C5X-PROTOCOL.md`; `rore_sha256_pe_range` produces the digest from a
-PE file for kind 0 (exe) or kind 1 (shield).
+[`../../rog-shield/03-control-plane-0c5x.md`](../../rog-shield/03-control-plane-0c5x.md);
+`rore_sha256_pe_range` produces the digest from a PE file for kind 0 (exe) or kind 1 (shield).
 
 ## API
 
-See `rore_proto.h`. The main entry points mirror `tools/rore_proto.py`:
+See `rore_proto.h`. The main entry points mirror `../python/rore_proto.py`:
 
 | C | Python |
 |---|---|
@@ -121,7 +120,7 @@ See `rore_proto.h`. The main entry points mirror `tools/rore_proto.py`:
 ## Notes
 
 - `rore_proto.exe` is the built artifact; it is not needed by the OpenKore
-  proxy path (`tools/rore_proxy3.py` still uses the Python reference).
+  proxy path (`../python/rore_proxy3.py` still uses the Python reference).
 - The port is the crypto/record/attestation/challenge core only. RO packet
   parsing and the three-listener proxy remain in Python.
 - This revision was edited offline and was **not** rebuilt in the analysis

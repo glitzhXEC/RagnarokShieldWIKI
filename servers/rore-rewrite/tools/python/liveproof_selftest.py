@@ -16,12 +16,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import liveproof_vm as VM  # noqa: E402
+import _paths  # noqa: E402
 
-PROBE = ROOT / "tools" / "liveproof_probe.exe"
-DLL = ROOT / "tmp" / "patch-2026-11-19" / "rog_shield.new.dll"
+PROBE = None
+DLL = None
 FN_RVA = 0x944C0
 
 ATTEST = bytes(range(32))
@@ -87,17 +88,22 @@ def check(name: str, ops: list[int], seed: bytes, mem_base: int | None) -> bool:
 
 
 def main() -> int:
-    global DLL, FN_RVA
+    global DLL, FN_RVA, PROBE
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dll", default=str(DLL))
+    ap.add_argument("--dll", default=None,
+                    help="rog_shield.dll (default: auto-detect)")
+    ap.add_argument("--probe", default=None,
+                    help="liveproof_probe.exe (default: search tools/bin, c-probes/bin, ...)")
     ap.add_argument("--fn-rva", default=f"{FN_RVA:X}",
                     help="blob-processor RVA (hex); default is the patch-57 value")
     args = ap.parse_args()
-    DLL = Path(args.dll)
+    DLL = _paths.dll_path(args.dll)
     FN_RVA = int(args.fn_rva, 16)
+    PROBE = _paths.probe("liveproof_probe.exe", args.probe)
 
-    if not PROBE.exists():
-        print(f"missing {PROBE} (build tools/liveproof_probe.c first)")
+    if PROBE is None:
+        print("missing liveproof_probe.exe (build c-probes/liveproof_probe.c first, "
+              "or pass --probe)")
         return 2
 
     seed = VM.derive_seed(ATTEST, CONN, COUNTER, HDR)

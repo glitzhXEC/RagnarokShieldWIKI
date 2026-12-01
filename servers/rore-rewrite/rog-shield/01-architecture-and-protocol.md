@@ -1,6 +1,6 @@
 # 01 — Rog Shield Architecture, Handshake & Record Layer
 
-> **Status:** `PROVEN (Binary + Live)` across Baseline (`9e480bbd`), Patch 42 (`f492a0d4`), Patch 57 (`7e2c3890`), and Patch 70 (`b1da3292`).
+> **Status:** `PROVEN (Binary + Live)` across Baseline (`9e480bbd`), Patch 42 (`f492a0d4`), Patch 57 (`7e2c3890`), Patch 70 (`b1da3292`), and Patch 86 (`783a6b6f` — live handshake + login on 2026-12-01).
 > **Patch 70 Critical Change:** Client hello changed from **32 bytes → 48 bytes** (`RSHS2` token appended). Server ignores bare 32-byte hellos.
 
 ---
@@ -41,11 +41,12 @@ client_public   = X25519(client_private, basepoint=9)           # 32 bytes
 shared1         = X25519(client_private, compiled_client_key)   # 32 bytes
 
 A               = 865830d1385d27e87d516492bca9dd9c              # 16 bytes (Patch 70)
+                  b22d47395bb0b857b7b7f8e58ed90e57              # 16 bytes (Patch 86 — rotated per build)
 token           = HMAC-SHA256(A, "RSHS2" || client_public || shared1)[:16]
 
 client_hello    = client_public || token                        # 48 bytes
 ```
-- Sending the old 32-byte client hello to a Patch 70 server causes silent timeout (no reply).
+- Sending the old 32-byte client hello (or a stale per-build Key `A`) causes silent timeout (no reply).
 
 #### Patch 57 and Older (32 bytes — LEGACY)
 ```text
@@ -64,7 +65,7 @@ server_tag      = reply[32:48]
 ```text
 client_key = 8932edac188375553146a10690b0f5f40151341efd62647cafad74f1035fb008
 ```
-*(Unchanged from Baseline through Patch 70, but always re-extract on new builds.)*
+*(Unchanged from Baseline through Patch 86, but always re-extract on new builds.)*
 
 ```text
 shared1 = X25519(client_private, client_key)
@@ -86,8 +87,8 @@ server_tag = ChaCha20-Poly1305(key=s2c, nonce=nonce, plaintext=b"", aad=aad)[-16
 ```
 If `server_tag` mismatches, `verify()` zeroes the slot and sets `state = 0`.
 
-### 2.5 In-Memory Key Masking (Patch 57 / 70)
-After `verify()` succeeds, the DLL calls a `key_mask` helper (`0x9E0F0` in Patch 57, `0xF26F0` in Patch 70) to XOR-mask `c2s`/`s2c` in RAM so memory dumpers cannot read raw keys directly from the session slot. This does not change the wire protocol.
+### 2.5 In-Memory Key Masking (Patch 57+)
+After `verify()` succeeds, the DLL calls a `key_mask` helper (`0x9E0F0` in Patch 57, `0xF26F0` in Patch 70, `0x0FB220` in Patch 86) to XOR-mask `c2s`/`s2c` in RAM so memory dumpers cannot read raw keys directly from the session slot. This does not change the wire protocol.
 
 ---
 

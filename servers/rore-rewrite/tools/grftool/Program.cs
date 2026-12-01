@@ -172,11 +172,11 @@ class Program
     {
         var candidates = new[]
         {
+            Environment.GetEnvironmentVariable("RUNE_SBOX"),
             Path.Combine(Directory.GetCurrentDirectory(), "rune_grf_sbox.bin"),
             Path.Combine(AppContext.BaseDirectory, "rune_grf_sbox.bin"),
-            @"C:\Users\glitz\OneDrive\Desktop\X0gepard\tools\rune_grf_sbox.bin",
         };
-        return candidates.FirstOrDefault(File.Exists);
+        return candidates.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
 
     // ---- GRF Editor whole-file encryption key ----
@@ -192,11 +192,11 @@ class Program
     {
         var candidates = new[]
         {
+            Environment.GetEnvironmentVariable("RORE_GRF_KEY"),
             Path.Combine(Directory.GetCurrentDirectory(), "rore_grf_key.bin"),
             Path.Combine(AppContext.BaseDirectory, "rore_grf_key.bin"),
-            @"C:\Users\glitz\OneDrive\Desktop\RoRE\tools\grftool\rore_grf_key.bin",
         };
-        return candidates.FirstOrDefault(File.Exists);
+        return candidates.FirstOrDefault(p => !string.IsNullOrEmpty(p) && File.Exists(p));
     }
 
     static void LoadGrfEditorKey(string path)

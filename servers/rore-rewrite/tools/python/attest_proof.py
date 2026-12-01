@@ -21,10 +21,10 @@ import hmac
 import struct
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DLL = ROOT / "external" / "game" / "rog_shield.dll"
-SLOT = ROOT / "external" / "evidence" / "session_slot.bin"
+import _paths
+
 BASE = 0x10000000
+BASELINE_SHA = "9e480bbd5a0772c68cf6cfc149d049b08cb2168c5314839395eca5f899265bf6"
 
 
 def rva_bytes(pe, data, rva, n):
@@ -37,9 +37,25 @@ def rva_bytes(pe, data, rva, n):
 
 
 def main():
+    import argparse
     import pefile
-    pe = pefile.PE(str(DLL))
-    data = DLL.read_bytes()
+
+    ap = argparse.ArgumentParser(
+        description="Reconstruct the baseline (9e480bbd) attestation proof")
+    ap.add_argument("dll", nargs="?", help="rog_shield.dll (default: auto-detect)")
+    ap.add_argument("slot", nargs="?", help="session slot dump (default: %%TEMP%%/rore-tools/session_slot.bin)")
+    args = ap.parse_args()
+
+    dll = _paths.dll_path(args.dll)
+    slot_path = _paths.out_path("session_slot.bin", args.slot)
+    print(f"dll         {dll}")
+    digest = hashlib.sha256(dll.read_bytes()).hexdigest()
+    if digest != BASELINE_SHA:
+        print(f"attest_proof.py targets the baseline shield (9e480bbd); this file is "
+              f"{digest[:8]}...\nUse rore_build.py / verify_patch70.py for newer builds.")
+        return 2
+    pe = pefile.PE(str(dll))
+    data = dll.read_bytes()
 
     table_a = rva_bytes(pe, data, 0x97EA8, 32)
     table_b = rva_bytes(pe, data, 0x97EC8, 32)
@@ -59,7 +75,10 @@ def main():
     )
     print("salt        =", salt.hex())
 
-    slot = SLOT.read_bytes()
+    if not slot_path.is_file():
+        print(f"slot        {slot_path} (not found - pass a session slot as arg 2)")
+        return
+    slot = slot_path.read_bytes()
     client_pub = slot[0x48:0x68]
     server_pub = slot[0x68:0x88]
     print("client_pub  =", client_pub.hex())

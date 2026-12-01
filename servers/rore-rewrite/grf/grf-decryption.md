@@ -113,6 +113,6 @@ dotnet run -- get "C:\path\to\RoRe_v6\data.grf" "data\iz_int03.gat" "out\iz_int0
 # 5) Extract matching files to a directory
 dotnet run -- extract "C:\path\to\RoRe_v6\retro_patch.grf" "out_patch"
 
-# 6) Serve decrypted GRF assets over HTTP (for roBrowser / viewer)
-dotnet run -- serve 8123 "C:\path\to\RoRe_v6\retro_route.grf" "C:\path\to\RoRe_v6\retro_patch.grf" "C:\path\to\RoRe_v6\retro_data.grf" "C:\path\to\RoRe_v6\retro_costume.grf" "C:\path\to\RoRe_v6\retro_palette.grf" "C:\path\to\RoRe_v6\data.grf"
+# 6) Serve decrypted GRF assets over local HTTP (optional asset inspection)
+dotnet run -- serve "C:\path\to\RoRe_v6\retro_route.grf" "C:\path\to\RoRe_v6\retro_patch.grf" "C:\path\to\RoRe_v6\retro_data.grf" "C:\path\to\RoRe_v6\retro_costume.grf" "C:\path\to\RoRe_v6\retro_palette.grf" "C:\path\to\RoRe_v6\data.grf" --port 8123
 ```

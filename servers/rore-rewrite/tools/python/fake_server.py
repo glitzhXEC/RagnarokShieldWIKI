@@ -5,6 +5,8 @@ Starts handshake_fake.exe, completes a synthetic X25519 handshake, decrypts the
 attestation frame, and compares the proof against the pure-Python reference.
 No real server, no login, no game client.
 """
+import argparse
+import hashlib
 import socket
 import struct
 import subprocess
@@ -13,13 +15,11 @@ import threading
 from pathlib import Path
 
 import protocol_ref as P
+import _paths
 
-ROOT = Path(__file__).resolve().parent.parent
-_args = [a for a in sys.argv[1:] if not a.startswith("--")]
-EXE = Path(_args[0]) if _args else ROOT / "tools" / "handshake_fake.exe"
-OUT = Path(_args[1]) if len(_args) > 1 else ROOT / "evidence" / "proof-validation.txt"
-REQUIRE_HWID = "--require-hwid" in sys.argv
-DLL = ROOT / "tmp" / "rog_shield_test.dll"
+# handshake_fake.c hardcodes baseline (9e480bbd) RVAs; refuse other builds
+# instead of crashing inside the harness.
+BASELINE_SHA = "9e480bbd5a0772c68cf6cfc149d049b08cb2168c5314839395eca5f899265bf6"
 
 CLIENT_PRIV = bytes(range(0x40, 0x60))
 CLIENT_KEY = bytes.fromhex(
@@ -42,12 +42,36 @@ def recv_exact(s: socket.socket, n: int) -> bytes:
 
 
 def main():
+    ap = argparse.ArgumentParser(
+        description="Baseline (9e480bbd) offline fake server for handshake_fake.exe"
+    )
+    ap.add_argument("probe", nargs="?", default=None, help="path to handshake_fake.exe")
+    ap.add_argument("out", nargs="?", default=None, help="output report path")
+    ap.add_argument("--dll", default=None, help="override rog_shield.dll")
+    ap.add_argument("--require-hwid", action="store_true",
+                    help="also require the pinned baseline HWID/parts")
+    args = ap.parse_args()
+
+    exe = _paths.probe("handshake_fake.exe", args.probe)
+    out_path = _paths.out_path("proof-validation.txt", args.out)
+    dll = _paths.dll_path(args.dll)
+
+    if exe is None:
+        print("missing handshake_fake.exe (build c-probes/handshake_fake.c first, "
+              "or pass the path as arg 1)")
+        return 2
+    digest = hashlib.sha256(dll.read_bytes()).hexdigest()
+    if digest != BASELINE_SHA:
+        print(f"fake_server.py targets the baseline shield (9e480bbd), but {dll}")
+        print(f"is {digest[:8]}... For Patch 57/70/86 use loopback_patch70.py "
+              "or test_build.py instead.")
+        return 2
     client_pub = P.pub(CLIENT_PRIV)
     assert client_pub.hex() == "79a631eede1bf9c98f12032cdeadd0e7a079398fc786b88cc846ec89af85a51a"
     server_pub = P.pub(SERVER_PRIV)
     keys = P.derive_keys(CLIENT_PRIV, CLIENT_KEY, server_pub)
     tag = P.server_hello_tag(keys.s2c)
-    attest_key = P.attest_key_from_dll(str(DLL))
+    attest_key = P.attest_key_from_dll(str(dll))
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -86,7 +110,7 @@ def main():
     th = threading.Thread(target=server, daemon=True)
     th.start()
     proc = subprocess.run(
-        [str(EXE), str(DLL), str(port)], capture_output=True, text=True, timeout=60
+        [str(exe), str(dll), str(port)], capture_output=True, text=True, timeout=60
     )
     th.join(timeout=10)
     result["harness_exit"] = proc.returncode
@@ -103,7 +127,7 @@ def main():
         and result.get("proof_sent") is not None
     )
     result["pass"] = proof_ok and (
-        (result["hwid_ok"] and result["parts_ok"]) if REQUIRE_HWID else True
+        (result["hwid_ok"] and result["parts_ok"]) if args.require_hwid else True
     )
 
     lines = [
@@ -127,7 +151,7 @@ def main():
     if "error" in result:
         lines += ["--- server error ---", result["error"], ""]
     text = "\n".join(lines) + "\n"
-    OUT.write_text(text, encoding="utf-8")
+    out_path.write_text(text, encoding="utf-8")
     print(text)
     return 0 if result["pass"] else 1
 

@@ -14,8 +14,9 @@ from pathlib import Path
 
 import pefile
 
-ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DLL = ROOT / "external" / "game" / "rog_shield.dll"
+import _paths
+
+DEFAULT_DLL = None
 
 KEYWORDS = [
     "UiThrottle", "ParentKill", "HolderWatch", "watchdog", "Watchdog",
@@ -82,11 +83,13 @@ def section_name(pe: pefile.PE, rva: int) -> str | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="rog_shield anti-cheat map")
-    ap.add_argument("--dll", default=str(DEFAULT_DLL))
-    ap.add_argument("--out", default=str(ROOT / "evidence" / "anti-cheat-map.txt"))
+    ap.add_argument("--dll", default=None, help="rog_shield.dll (default: auto-detect)")
+    ap.add_argument("--out", default=None,
+                    help="output file (default: %%TEMP%%/rore-tools/anti-cheat-map.txt)")
     args = ap.parse_args()
 
-    dll = Path(args.dll)
+    dll = _paths.dll_path(args.dll)
+    out = _paths.out_path("anti-cheat-map.txt", args.out)
     data = dll.read_bytes()
     pe = pefile.PE(str(dll))
     base = pe.OPTIONAL_HEADER.ImageBase
@@ -162,9 +165,9 @@ def main() -> int:
     lines.append("  background-thread detach -> terminate via real_TP")
 
     text_out = "\n".join(lines) + "\n"
-    Path(args.out).write_text(text_out, encoding="utf-8")
+    out.write_text(text_out, encoding="utf-8")
     print(text_out)
-    print(f"wrote {args.out}")
+    print(f"wrote {out}")
     return 0
 
 

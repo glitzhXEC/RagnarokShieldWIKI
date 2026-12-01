@@ -1,25 +1,61 @@
 # Curated Real Tools — RoRe / Rog Shield & GRF
 
-> Every tool in this directory is a **real, working source file** copied from `RoReClassic Rewrite` (compiled `.exe`/`.obj`/`.pyc` artifacts are excluded; build commands are provided below).
+> Every tool in this directory is a **real, working source file** curated and maintained for RoRe (compiled `.exe`/`.obj`/`.pyc` artifacts are excluded; build commands are provided below).
 > Website/web-audit scripts are intentionally excluded.
+
+---
+
+## 0. Running these tools from the wiki
+
+The wiki ships **sources only**: the live client folder (`RoRe_v6`) and the compiled probes (`*.exe`) are not committed. Every tool resolves its inputs in this order (see [`python/_paths.py`](python/_paths.py)):
+
+1. an explicit CLI argument (`--dll`, `--game-dir`, `--probe`, ...)
+2. an environment variable
+3. the original source-repo layout (`<root>/RoRe_v6`)
+4. common local installs (`Desktop/RoRe_v6`, `Desktop/*/RoRe_v6`, ...)
+
+| Variable | Meaning |
+|---|---|
+| `RORE_GAME_DIR` | client folder with `rog_shield.dll` + `RoRe_Client.exe` + `rog_shield.grf` |
+| `RORE_DLL` | explicit `rog_shield.dll` |
+| `RORE_PROBE_DIR` | folder holding compiled probe executables |
+| `RORE_EVIDENCE_DIR` | where generated evidence is written (default `%TEMP%\rore-tools`) |
+
+Python dependencies: `cryptography`, `pefile`, `capstone`.
+
+Build the probes once from an **x86 Developer Prompt** (never commit the `.exe`):
+
+```powershell
+cd servers\rore-rewrite\tools
+cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars32.bat" >nul && cl /nologo /O2 /Fe:c-probes\patch70_q_probe.exe c-probes\patch70_q_probe.c /link /SUBSYSTEM:CONSOLE /DYNAMICBASE:NO'
+$env:RORE_PROBE_DIR = "$PWD\c-probes"
+```
+
+Build `q86_probe.exe` the same way from `c-probes\q86_probe.c` for the Patch-86 `|q=` selftest.
+
+All commands below are run from `servers\rore-rewrite\tools`.
 
 ---
 
 ## 1. Python Tools (`python/`)
 
-### A. Core Protocol, Attestation & Patch 70 `|q=`
+### A. Core Protocol, Attestation & Patch 70 / 86 `|q=`
+
+> **Patch 86 (`783a6b6f`) Support:** `rore_proto.py` / `rore_proxy3.py` now handle **both Patch 70 (`b1da3292`, 12 variants) and Patch 86 (`783a6b6f`, 11 variants)**. `rore_build.py` re-derives `AttestKey`/hashes from the installed DLL; the build family is selected from `AttestKey` (`2a41b6fe…` = Patch 86), which switches the `RSHS2` Key `A` (`b22d4739…`) and the `|q=` model to [`python/patch86_q.py`](python/patch86_q.py) (verified **352/352** against the real DLL via [`c-probes/q86_probe.c`](c-probes/q86_probe.c), then **accepted by the live login server on 2026-12-01**). See [`../rog-shield/patches/patch-86-783a6b6f.md`](../rog-shield/patches/patch-86-783a6b6f.md) §9.
+
 | Script | Purpose | Example Command |
 |---|---|---|
 | `protocol_ref.py` | Authoritative pure-Python reference: X25519, HKDF-Expand (`0x01`), ChaCha20-Poly1305, AttestKey mode 1/2, 175 B proof, KAT self-test | `python python\protocol_ref.py` |
-| `rore_build.py` | **Patch 70 auto-derivation loader** (`AttestKey` mode 1/2, `RSDHASH1`, `exe`/`grf` hashes from `RoRe_v6/`) | `python python\rore_build.py --game-dir <RoRe_v6>` |
-| `rore_proto.py` | Production pure-Python client protocol (no DLL, **Patch 70**): 48 B `RSHS2`, record layer, attestation + `\|q=`, `RSHB`/`RSUP`/`RSMC` | `python python\rore_proto.py --selftest` |
-| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (6910/6911/6912 IP rewrite + `0x0C5x` answers + `0x0091`/`0x0B18` handling) | Used with OpenKore (`07-openkore-integration.md`) |
-| `test_build.py` / `test_default_build.py` | Offline local fake-server test suite verifying Patch 70 (`RSHS2` + `\|q=` + proof) & legacy Patch 57 | `python python\test_build.py --game-dir <RoRe_v6> --expect patch70` |
+| `rore_build.py` | **Patch 70 / Patch 86 auto-derivation loader** (`AttestKey` mode 1/2, `RSDHASH1`, `exe`/`grf` hashes from `RoRe_v6/`) | `python python\rore_build.py <RoRe_v6>` |
+| `rore_proto.py` | Production pure-Python client protocol (no DLL, **Patch 70 / Patch 86**): 48 B `RSHS2`, record layer, attestation + `\|q=`, `RSHB`/`RSUP`/`RSMC` | `python python\rore_proto.py --selftest` |
+| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (6910/6911/6912 IP rewrite + `0x0C54`/`0x0C58`/`0x0C5A` answers + `0x0C5B` capture + `0x0091`/`0x0B18` handling); live-verified on Patch 86 (2026-12-01) | Used with OpenKore ([`07-openkore-integration.md`](../rog-shield/07-openkore-integration.md)) |
+| `test_build.py` / `test_default_build.py` | Offline local fake-server test suite verifying Patch 70 / Patch 86 (`RSHS2` + `\|q=` + proof) & legacy Patch 57 | `python python\test_build.py --expect patch86` |
 | `patch70_q.py` | **Patch 70 `\|q=` implementation** — all 12 HMAC variants + `RoRe_Client.exe` slice `B` (16/16 B + 24/24 q selftest) | `python python\patch70_q.py --selftest` |
+| `patch86_q.py` | **Patch 86 `\|q=` implementation** — all 11 variants, rotated `A`/`T1`/`T2`, `uses_B`, selector `server_pub[0x0D] % 11` (352/352 oracle vectors; live-accepted 2026-12-01) | `python python\patch86_q.py --selftest` |
 | `patch70_attest.py` | Patch 70 attestation frame builder (`\|q=`, `\|sv=1`, `\|pramool=1`) + `RSHS2` 48 B hello | `python python\patch70_attest.py` |
-| `loopback_patch70.py` | Full offline Patch 70 loopback test (48 B hello + attestation + `\|q=` + fake `0x0064`/`0x083E`, localhost only) | `python python\loopback_patch70.py` |
+| `loopback_patch70.py` | Full offline **Patch 70 / Patch 86** loopback test (48 B hello + attestation + `\|q=` + fake `0x0064`/`0x083E`, fake HWID + fake user, localhost only, tampered-q negative case) | `python python\loopback_patch70.py --game-dir <RoRe_v6>` |
 | `attest_proof.py` | Standalone AttestKey + 175 B proof calculator | `python python\attest_proof.py` |
-| `gen_synthetic_hwid.py` | Generates a self-consistent synthetic HWID + `p=` fields (passes server `code 16` recompute check) | `python python\gen_synthetic_hwid.py` |
+| `gen_synthetic_hwid.py` | Generates a self-consistent synthetic HWID + `p=` fields (passes server `code 16` recompute check); used for the 2026-12-01 live login | `python python\gen_synthetic_hwid.py` |
 | `hwid_from_machine.py` | Computes `guid`/`vol`/`smbios`/`disk`/`mac`/`hwid` from the local Windows machine | `python python\hwid_from_machine.py` |
 | `fake_server.py` | Local fake Rog Shield server for offline end-to-end validation | Used by `loopback_patch70.py` / `handshake_fake.c` |
 
@@ -33,14 +69,14 @@
 ### C. Patch Auditing, Binary Diffing & Reverse Engineering
 | Script | Purpose | Example Command |
 |---|---|---|
-| `verify_patch70.py` | Comprehensive **96-check offline verifier** for Patch 70 (`b1da3292`) | `python python\verify_patch70.py` |
+| `verify_patch70.py` | Comprehensive **96-check offline verifier** for Patch 70 (`b1da3292`); `--allow-content-drift` accepts a newer `rore.dat`/`retro_patch.grf` | `python python\verify_patch70.py --allow-content-drift` |
 | `verify_patch43.py` | Offline verifier for Patch 57 (`7e2c3890`) | `python python\verify_patch43.py` |
 | `build_audit.py` | Re-derives per-build `AttestKey`, `client_key`, `RSDHASH1` slot, descriptors & diffs against baseline | `python python\build_audit.py --dll <rog_shield.dll>` |
 | `patch_compare.py` | PE-level diff between two `rog_shield.dll` builds (sections, imports, ASCII/UTF-16 strings) | `python python\patch_compare.py --old <old.dll> --new <new.dll>` |
 | `dll_selfhash_verify.py` | Verifies `RSDHASH1` 72-byte zeroed-slot SHA-256 formula | `python python\dll_selfhash_verify.py <rog_shield.dll>` |
 | `anti_cheat_map.py` | Extracts anti-cheat strings, xrefs, imports, and guard anchors | `python python\anti_cheat_map.py` |
 | `decode_rore_dat.py` | Decodes 49-byte gzip `rore.dat` (`patch_id`) | `python python\decode_rore_dat.py <rore.dat>` |
-| `compare_game_folders.py` | Hash/size diff between two `RoRe_v6` folders | `python python\compare_game_folders.py <dirA> <dirB>` |
+| `compare_game_folders.py` | Hash/size diff between two `RoRe_v6` folders | `python python\compare_game_folders.py --old <dirA> --new <dirB>` |
 | `disasm.py` / `dump_slice.py` | Capstone x86-32 disassemblers with string & IAT annotations | `python python\disasm.py ...` |
 | `sigscan.py` / `xref.py` | Wildcard signature scanner and string/RVA xref finder across patches | `python python\xref.py ...` |
 | `thor_list.py` | Lists files inside `.thor` patch packages | `python python\thor_list.py <file.thor>` |
@@ -60,7 +96,9 @@ cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxil
 | Source File | Purpose |
 |---|---|
 | `patch70_q_probe.c` | Calls Patch 70 `0xE7080` & `0xE6D50` directly to produce ground-truth `B` (16 vectors) and `\|q=` (12 variants) |
-| `liveproof_probe.c` | Calls LiveProof VM (`0x944C0` Patch 57 / `0xE4880` Patch 70) with custom seed/header/blob |
+| `q86_probe.c` | Calls the Patch 86 dispatcher (`0x0EF080`) to produce ground-truth `\|q=` for all 11 variants × 16 nibbles (352 vectors); used by `patch86_q.py --selftest` |
+| `handshake_fake.c` | Baseline (`9e480bbd`) handshake harness driven by `python/fake_server.py` (baseline DLL only; use `loopback_patch70.py` for Patch 57/70/86) |
+| `liveproof_probe.c` | Calls LiveProof VM (`0x944C0` Patch 57 / `0xE4880` Patch 70 / `0x0EC880` Patch 86) with custom seed/header/blob |
 | `liveproof_trace.c` | Like `liveproof_probe.c` + hooks `BCryptHashData`/`BCryptFinishHash` and dumps opcode table |
 | `key_probe.c` | Calls `AttestKey` (`0xF7A50`) and HMAC wrapper (`0xF2920`) on Patch 70 DLL |
 | `attest_key_probe2.c` | Calls `AttestKey` at any specified RVA |
@@ -75,7 +113,7 @@ cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxil
 
 Self-contained zero-dependency C implementation (`rore_proto.c`, `rore_proto.h`, `rore_proto_cli.c`, `build.bat`, [`native/README.md`](native/README.md)):
 - Implements X25519, SHA-256, HMAC-SHA256, RFC 8439 ChaCha20-Poly1305, HKDF-Expand, AttestKey mode 1/2, `RSDHASH1` self-hash, and `RSHB`/`RSUP`/`RSMC` builders.
-- **Note:** Currently at **Patch 57** parity (needs Patch 70 48 B `RSHS2` hello + `|sv=1` + `|q=` ported before live use).
+- **Note:** Currently at **Patch 57** parity (needs Patch 70/86 48 B `RSHS2` hello + `|sv=1` + `|q=` ported before live use).
 
 ---
 

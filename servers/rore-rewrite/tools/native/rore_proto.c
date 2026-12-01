@@ -181,6 +181,10 @@ void rore_hkdf_expand(const uint8_t prk[32], const uint8_t *info,
     uint8_t t[32], in[512];
     size_t tlen = 0, done = 0;
     uint8_t counter = 1;
+    if (info_len > sizeof(in) - 33 || out_len > 255 * 32) {
+        memset(out, 0, out_len);
+        return;
+    }
     while (done < out_len) {
         size_t n = 0, take;
         memcpy(in + n, t, tlen); n += tlen;
@@ -1025,7 +1029,7 @@ int rore_sha256_pe_range(const char *path, uint32_t rva, uint32_t size,
     rore_pe pe;
     uint8_t *buf;
     int i, ok = 0;
-    if (size == 0 || size > 0x100000) return 0;
+    if (size == 0 || size > 0x100000 || rva > UINT32_MAX - size) return 0;
     data = rore_read_file(path, &len);
     if (!data) return 0;
     if (!rore_pe_load(data, len, &pe)) goto done;
@@ -1041,7 +1045,7 @@ int rore_sha256_pe_range(const char *path, uint32_t rva, uint32_t size,
         want_end = (rva + size) < s_end ? (rva + size) : s_end;
         if (want_start >= want_end) continue;
         n = want_end - want_start;
-        if ((size_t)s->raw + (want_start - s_start) + n > p->len) continue;
+        if ((size_t)s->raw + (want_start - s_start) + n > pe.len) continue;
         memcpy(buf + (want_start - rva), data + s->raw + (want_start - s_start),
                n);
     }

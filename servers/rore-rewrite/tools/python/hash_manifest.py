@@ -1,35 +1,40 @@
 #!/usr/bin/env python3
-"""Deterministic hash/size manifest for the project-local external trees.
+"""Deterministic hash/size manifest for a RoRe client folder.
 
-Writes evidence/hash-manifest.txt. Read-only.
+Read-only.  Writes `%TEMP%\\rore-tools\\hash-manifest.txt` by default (override
+with `--out`); the wiki checkout is never touched.
+
+Run:
+  python hash_manifest.py [--game-dir <RoRe_v6>] [--out FILE]
 """
+from __future__ import annotations
+
+import argparse
 import hashlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "evidence" / "hash-manifest.txt"
+import _paths
 
-FILES = [
-    ("game", "game/research/rog_shield.dll"),
-    ("game", "game/research/RoRe_Client.exe"),
-    ("game", "game/research/rog_shield.grf"),
-    ("game", "game/research/retro_patch.grf"),
-    ("game", "game/research/retro_data.grf"),
-    ("game", "game/research/data.grf"),
-    ("game", "game/research/rore.dat"),
-    ("game", "game/research/dinput.dll"),
-    ("game", "game/research/RoRe_Patcher.exe"),
-    ("openkore", "external/openkore/start.exe"),
-    ("openkore", "external/openkore/NetRedirect.dll"),
-    ("openkore", "external/openkore/control/config.txt"),
-    ("openkore", "external/openkore/control/sys.txt"),
-]
+# Files the shield binds to (hash-checked or load-order relevant).
+FILES = (
+    "rog_shield.dll",
+    "RoRe_Client.exe",
+    "rog_shield.grf",
+    "retro_patch.grf",
+    "retro_data.grf",
+    "retro_costume.grf",
+    "data.grf",
+    "rore.dat",
+    "cps.dll",
+    "dinput.dll",
+    "RoRe_Patcher.exe",
+)
 
+# Published build values (Patch 70 / b1da3292) kept for quick comparison.
 KNOWN = {
-    "game/research/rog_shield.dll": "9e480bbd5a0772c68cf6cfc149d049b08cb2168c5314839395eca5f899265bf6",
-    "game/research/RoRe_Client.exe": "c867872634ca3401cefed53531d515d264b8df166e1d6d594e527c62d913d730",
-    "game/research/rog_shield.grf": "741f84fbd81a10508cf862afd2ead7aef593e8518d0264f29d7c0134531608a2",
-    "game/research/retro_patch.grf": "70777534783c384e879463617bc2b0eec8703bb21b021b2b385b7410a9bc19e2",
+    "rog_shield.dll": "b1da3292b3702286682bae8495411bf2f7911940108f38c18b42a193e402ae83",
+    "RoRe_Client.exe": "c867872634ca3401cefed53531d515d264b8df166e1d6d594e527c62d913d730",
+    "rog_shield.grf": "741f84fbd81a10508cf862afd2ead7aef593e8518d0264f29d7c0134531608a2",
 }
 
 
@@ -41,27 +46,37 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def main():
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+def main() -> int:
+    ap = argparse.ArgumentParser(description="SHA-256/size manifest of a RoRe client folder")
+    ap.add_argument("--game-dir", default=None,
+                    help="folder to scan (default: auto-detect, or RORE_GAME_DIR)")
+    ap.add_argument("--out", default=None,
+                    help="output file (default: %%TEMP%%/rore-tools/hash-manifest.txt)")
+    args = ap.parse_args()
+
+    root = _paths.game_dir(args.game_dir)
+    out = _paths.out_path("hash-manifest.txt", args.out)
     lines = [
-        "# ReCase hash manifest (SHA-256)",
-        f"# root: {ROOT}",
+        "# RoRe client hash manifest (SHA-256)",
+        f"# root: {root}",
         "",
     ]
-    for group, rel in FILES:
-        p = ROOT / rel
+    for rel in FILES:
+        p = root / rel
         if not p.exists():
-            lines.append(f"MISSING  {group:8} {rel}")
+            lines.append(f"MISSING  {rel}")
             continue
         digest = sha256(p)
         mark = ""
         if rel in KNOWN:
             mark = "MATCH" if digest == KNOWN[rel] else f"MISMATCH expected {KNOWN[rel]}"
-        lines.append(f"{group:8} {p.stat().st_size:>12}  {digest}  {rel}  {mark}")
+        lines.append(f"{p.stat().st_size:>12}  {digest}  {rel}  {mark}")
     text = "\n".join(lines) + "\n"
-    OUT.write_text(text, encoding="utf-8")
+    out.write_text(text, encoding="utf-8")
     print(text)
+    print(f"wrote {out}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

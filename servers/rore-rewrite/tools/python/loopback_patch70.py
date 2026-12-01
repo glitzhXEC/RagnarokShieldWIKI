@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Offline patch-70 handshake + attestation + fake login.
+"""Offline Patch 70 / Patch 86 handshake + attestation + fake login.
 
 Everything runs on 127.0.0.1.  No real server, no game client, no network
-outside the loopback socket.  The HWID and login credentials are fake.
+outside the loopback socket.  The HWID, parts and login credentials are fake.
 
 What it proves:
-  * X25519 hello / server tag / record layer still work with the patch-70
-    client key and patch-70 hashes
-  * the patch-70 attestation frame decrypts and carries |sv=1 and |q=
+  * X25519 hello / server tag / record layer work with the installed build
+    (Patch 70 or Patch 86; the family is read from AttestKey)
+  * the attestation frame decrypts and carries |sv=1 and |q=
   * q recomputed from the official RoRe_Client.exe matches the client q
   * a dummy 0x0064 login frame is sealed/opened with counter 1
   * a tampered q is detected by the fake server
 
-Run:  python tools/loopback_patch70.py
-Out:  evidence/patch70-fake-handshake.txt
+Run:  python python\\loopback_patch70.py [--game-dir <RoRe_v6>]
+Out:  %TEMP%\\rore-tools\\patch70-fake-handshake.txt (or patch86-...)
 """
 from __future__ import annotations
 
@@ -26,21 +26,25 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import patch70_attest as A  # noqa: E402
+import _paths
+import patch70_attest as A  # noqa: E402  (plaintext parser)
+import patch70_q as Q70  # noqa: E402
+import patch86_q as Q86  # noqa: E402
 import rore_proto as R  # noqa: E402
 
-HOST_EXE = ROOT / "rore-runtime" / "RoRe_v6_patch70" / "RoRe_Client.exe"
-OUT = ROOT / "evidence" / "patch70-fake-handshake.txt"
+BUILD = None
+IS_P86 = False
+HOST_EXE: Path | None = None
+OUT = _paths.out_path("fake-handshake.txt")
 
 CLIENT_PRIV = bytes(range(0x40, 0x60))
-# 0x01*32 gives server_pub[0x17]%12 == 1, a B-dependent q variant.
+# 0x01*32 keeps a deterministic server key; the variant/nibble selectors are
+# read from server_pub by the build-specific model.
 SERVER_PRIV = bytes([0x01]) * 32
 CLIENT_PUB = R.pub(CLIENT_PRIV)
 SERVER_PUB = R.pub(SERVER_PRIV)
-KEYS = R.derive_keys(CLIENT_PRIV, A.P70_CLIENT_KEY, SERVER_PUB)
-SERVER_TAG = R.server_hello_tag(KEYS.s2c)
 
 FAKE_HWID = "deadbeefcafebabe"
 FAKE_PARTS = ("0123456789,abcdef0123,456789abcd,ef01234567,89abcdef01,"
@@ -48,6 +52,27 @@ FAKE_PARTS = ("0123456789,abcdef0123,456789abcd,ef01234567,89abcdef01,"
 FAKE_S = "80"
 FAKE_USER = secrets.token_hex(8)
 FAKE_PASS = secrets.token_hex(8)
+
+
+def _b_variants(module) -> set[int]:
+    return {n for n, (_, order, *_rest) in module.VARIANTS.items()
+            if any(p.startswith("B") for p in order)}
+
+
+def pick_server_priv(is_p86: bool) -> tuple[bytes, bytes]:
+    """Pick a deterministic server key whose selected variant uses B.
+
+    This exercises the host-executable slice, not just the table-only path.
+    """
+    module = Q86 if is_p86 else Q70
+    wanted = _b_variants(module)
+    for k in range(1, 256):
+        priv = bytes([k]) * 32
+        pub = R.pub(priv)
+        variant = (pub[0x0D] % 11) if is_p86 else (pub[0x17] % 12)
+        if variant in wanted:
+            return priv, pub
+    return SERVER_PRIV, SERVER_PUB
 
 
 def recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -71,37 +96,43 @@ def fake_login_packet() -> bytes:
 
 def serve(srv: socket.socket, result: dict, expect_q_ok: bool) -> None:
     try:
+        keys = R.derive_keys(CLIENT_PRIV, BUILD.client_key, SERVER_PUB)
+        server_tag = R.server_hello_tag(keys.s2c)
         conn, _ = srv.accept()
         with conn:
             hello = recv_exact(conn, 48)
             result["client_hello_ok"] = hello[:32] == CLIENT_PUB
             result["hello_token_ok"] = (
-                hello[32:48] == R.hello_token(CLIENT_PRIV, CLIENT_PUB,
-                                              A.P70_CLIENT_KEY)
+                hello[32:48] == R.hello_token(
+                    CLIENT_PRIV, CLIENT_PUB, BUILD.client_key,
+                    R.P86_HELLO_KEY if IS_P86 else R.HELLO_HMAC_KEY)
             )
-            conn.sendall(SERVER_PUB + SERVER_TAG)
+            conn.sendall(SERVER_PUB + server_tag)
 
             hdr = recv_exact(conn, 4)
             total = struct.unpack(">I", hdr)[0]
             body = recv_exact(conn, total)
-            plain = R.open_frame(KEYS.c2s, 0, R.DIR_C2S, hdr + body)
+            plain = R.open_frame(keys.c2s, 0, R.DIR_C2S, hdr + body)
             info = A.parse_p70_plaintext(plain)
             result["attest_plain"] = info["text"]
             result["attest_len"] = len(plain)
 
             expected_proof = R.attest_proof(
-                A.P70_ATTEST_KEY, CLIENT_PUB, SERVER_PUB,
-                A.P70_EXE_HASH, A.P70_DLL_HASH, A.P70_GRF_HASH,
+                BUILD.attest_key, CLIENT_PUB, SERVER_PUB,
+                BUILD.exe_hash, BUILD.dll_hash, BUILD.grf_hash,
             )
-            q_expected, variant, nibble = A.q_quote(
+            q_expected = (Q86 if IS_P86 else Q70).q_quote(
                 SERVER_PUB, CLIENT_PUB, HOST_EXE
             )
             result["proof_ok"] = info.get("proof") == expected_proof.hex()
             result["q_ok"] = info.get("q") == q_expected
             result["sv_ok"] = info.get("sv") == "1"
             result["hwid_ok"] = info.get("hwid") == FAKE_HWID
-            result["q_variant"] = variant
-            result["q_nibble"] = nibble
+            result["q_variant"] = (SERVER_PUB[0x0D] % 11) if IS_P86 else (SERVER_PUB[0x17] % 12)
+            result["q_nibble"] = (SERVER_PUB[0x16] & 0x0F) if IS_P86 else (SERVER_PUB[0x03] & 0x0F)
+            result["q_uses_B"] = any(
+                p.startswith("B")
+                for p in (Q86 if IS_P86 else Q70).VARIANTS[result["q_variant"]][1])
             result["q_expected"] = q_expected
             result["q_sent"] = info.get("q")
 
@@ -115,13 +146,13 @@ def serve(srv: socket.socket, result: dict, expect_q_ok: bool) -> None:
                 hdr2 = recv_exact(conn, 4)
                 total2 = struct.unpack(">I", hdr2)[0]
                 body2 = recv_exact(conn, total2)
-                login = R.open_frame(KEYS.c2s, 1, R.DIR_C2S, hdr2 + body2)
+                login = R.open_frame(keys.c2s, 1, R.DIR_C2S, hdr2 + body2)
                 result["login_len"] = len(login)
                 result["login_opcode"] = struct.unpack_from("<H", login, 0)[0]
                 result["login_user"] = FAKE_USER
                 # Dummy 0x083E "invalid id" style response, sealed on s2c ctr 1.
                 resp = struct.pack("<H", 0x083E) + b"\x00" * 24
-                conn.sendall(R.seal_frame(KEYS.s2c, 1, R.DIR_S2C, resp))
+                conn.sendall(R.seal_frame(keys.s2c, 1, R.DIR_S2C, resp))
             else:
                 result["tampered_detected"] = True
     except Exception as e:  # noqa: BLE001
@@ -143,8 +174,8 @@ def run_case(expect_q_ok: bool, q_override: str | None = None) -> dict:
     client = None
     try:
         sock = socket.create_connection(("127.0.0.1", port), timeout=5)
-        client = A.P70Client(
-            sock, host_exe=HOST_EXE, hwid=FAKE_HWID, parts=FAKE_PARTS,
+        client = R.RoreClient(
+            sock, build=BUILD, host_exe=HOST_EXE, hwid=FAKE_HWID, parts=FAKE_PARTS,
             s_byte=FAKE_S, client_priv=CLIENT_PRIV, q_override=q_override,
         )
         client.handshake()
@@ -167,10 +198,30 @@ def run_case(expect_q_ok: bool, q_override: str | None = None) -> dict:
     return result
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    global HOST_EXE, BUILD, IS_P86, OUT, SERVER_PRIV, SERVER_PUB
+    import argparse
+
+    ap = argparse.ArgumentParser(
+        description="Offline fake-server handshake/attestation test (Patch 70 or 86)")
+    ap.add_argument("--game-dir", default=None,
+                    help="client folder with rog_shield.dll / RoRe_Client.exe / rog_shield.grf "
+                         "(default: auto-detect, or RORE_GAME_DIR)")
+    ap.add_argument("--dll", default=None, help="override rog_shield.dll")
+    ap.add_argument("--host-exe", default=None,
+                    help="host file used for |q= B (default: <game-dir>/RoRe_Client.exe)")
+    args = ap.parse_args(argv)
+
+    BUILD = R.build_info(game_dir=args.game_dir, dll=args.dll)
+    IS_P86 = BUILD.attest_key == R.P86_ATTEST_KEY
+    SERVER_PRIV, SERVER_PUB = pick_server_priv(IS_P86)
+    HOST_EXE = Path(args.host_exe) if args.host_exe else BUILD.exe
     if not HOST_EXE.exists():
         print(f"missing {HOST_EXE}")
         return 2
+    family = "patch86" if IS_P86 else "patch70"
+    OUT = _paths.out_path(f"{family}-fake-handshake.txt")
+
     valid = run_case(True)
     tampered = run_case(False, q_override="00" * 16)
 
@@ -194,9 +245,10 @@ def main() -> int:
     pas = valid_ok and tamper_ok
 
     lines = [
-        "# Patch 70 offline handshake + attestation + fake login",
+        f"# {family.upper()} offline handshake + attestation + fake login",
         "",
         "Loopback 127.0.0.1 only.  No real server, no game client.",
+        f"build            : {BUILD.summary()}",
         f"official host exe: {HOST_EXE}",
         f"fake hwid        : {FAKE_HWID}",
         f"fake parts       : {FAKE_PARTS}",
@@ -209,6 +261,7 @@ def main() -> int:
         f"proof_ok         : {valid.get('proof_ok')}",
         f"q_ok             : {valid.get('q_ok')}",
         f"q_variant/nibble : {valid.get('q_variant')} / {valid.get('q_nibble')}",
+        f"q_uses_B         : {valid.get('q_uses_B')}",
         f"q_sent           : {valid.get('q_sent')}",
         f"q_expected       : {valid.get('q_expected')}",
         f"sv/lp flags      : sv_ok={valid.get('sv_ok')}",

@@ -22,7 +22,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import rore_proto as R
+import _paths
 
+LOG_DIR = _paths.evidence_dir() / "logs"
+FRAME_LOG = LOG_DIR / "frames.log"
+FRAME_LOG_C2S = LOG_DIR / "frames_c2s.log"
+# Full hex of every 0x0C5B (LiveProof) frame.  frames.log truncates to 240 B,
+# which is shorter than a LiveProof blob (up to 0x1C + 0x200 bytes).
+LIVEPROOF_LOG = LOG_DIR / "liveproof.log"
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 ROLE_LOGIN = 0
 ROLE_CHAR = 1
 ROLE_MAP = 2
@@ -45,11 +53,6 @@ ANSWER_MEMCHECK = os.environ.get("RORE_ANSWER_MEMCHECK", "1") != "0"
 MEMCHECK_FLAGS = int(os.environ.get("RORE_MEMCHECK_FLAGS", "0x0E"), 16)
 KNOWN_PORTS = {22592: ROLE_CHAR, 28313: ROLE_CHAR, 23684: ROLE_MAP}
 LOCAL_PORTS = {ROLE_LOGIN: 6910, ROLE_CHAR: 6911, ROLE_MAP: 6912}
-FRAME_LOG = Path(__file__).resolve().parents[2] / "logs" / "frames.log"
-FRAME_LOG_C2S = Path(__file__).resolve().parents[2] / "logs" / "frames_c2s.log"
-# Full hex of every 0x0C5B (LiveProof) frame.  frames.log truncates to 240 B,
-# which is shorter than a LiveProof blob (up to 0x1C + 0x200 bytes).
-LIVEPROOF_LOG = Path(__file__).resolve().parents[2] / "logs" / "liveproof.log"
 SHIELD_CONTROL = set(range(0x0C50, 0x0C66))
 
 
@@ -101,7 +104,8 @@ class Proxy3:
     # --- address rewrite (port of rore_shim3.c rewrite_addresses) -------------
     def _learn(self, role: int, ip: bytes, port: int) -> None:
         with self._lock:
-            if not self.targets[role].known:
+            cur = self.targets[role]
+            if not cur.known or cur.ip != ip or cur.port != port:
                 self.targets[role] = Target(ip, port, True)
                 log(f"{ROLE_NAMES[role]} upstream learned: {'.'.join(map(str, ip))}:{port}")
 
@@ -258,6 +262,7 @@ class Proxy3:
                 client.close()
             except OSError:
                 pass
+            session.close()
 
     def _s2c(self, role: int, client: socket.socket, session: R.RoreClient, stop: threading.Event) -> None:
         # RoRe sends one 0x0091 right after map login to place the character;
@@ -384,6 +389,7 @@ class Proxy3:
                 client.close()
             except OSError:
                 pass
+            session.close()
 
     def _listen(self, role: int, host: str, port: int) -> None:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -459,6 +465,12 @@ def main() -> int:
     # only needs the game files replaced (no code change here).
     build = R.build_info(game_dir=args.game_dir, dll=args.dll)
     log(f"build: {build.summary()}")
+    if build.attest_key not in R.HELLO48_BUILDS:
+        log("WARNING: unknown shield build (not Patch 70 / Patch 86). "
+            "The RSHS2 hello key and |q= variant tables are build-specific; "
+            "the server may answer 0x0C57 (proof mismatch).")
+    elif build.attest_key == R.P86_ATTEST_KEY:
+        log("build family: Patch 86 (11-variant |q=, rotated RSHS2 key A)")
     attest_key = build.attest_key
     if ANSWER_MEMCHECK:
         log(f"memcheck: answering, flags=0x{MEMCHECK_FLAGS:02X}")

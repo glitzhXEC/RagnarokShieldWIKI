@@ -1,6 +1,6 @@
-# Patch 70 (`b1da3292`, `patch_id 0x46`, 2026-11-25) — CURRENT
+# Patch 70 (`b1da3292`, `patch_id 0x46`, 2026-11-25)
 
-> **Status:** `PROVEN (Binary + Live Login Path)` — 96/96 offline binary checks (`verify_patch70.py`), 24/24 `|q=` vectors + 16/16 `B` vectors (`patch70_q.py`), 15/15 LiveProof VM checks (`liveproof_selftest.py`), and one-shot live Patch 70 login probe passed handshake + attestation + `|q=` (`0x083E code 0` invalid fake ID).
+> **Status:** `PROVEN (Binary + Live Login Path)` — **Superseded by [Patch 86 (`783a6b6f`)](patch-86-783a6b6f.md).** 96/96 offline binary checks (`verify_patch70.py`), 24/24 `|q=` vectors + 16/16 `B` vectors (`patch70_q.py`), 15/15 LiveProof VM checks (`liveproof_selftest.py`), and one-shot live Patch 70 login probe passed handshake + attestation + `|q=` (`0x083E code 0` invalid fake ID).
 > **Headline Changes:** **48-byte `RSHS2` client hello**, **`|q=` (12 HMAC variants, 6 bound to `RoRe_Client.exe` file slices)**, **`|sv=1`**, **`|pramool=1`**, **`dev_token.bin` ECDSA log gate (`0x52311`)**, and **W15 / RDP / Screen-Viewer forensics**.
 
 ---

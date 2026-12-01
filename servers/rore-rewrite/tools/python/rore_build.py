@@ -23,14 +23,14 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
+import _paths
+
 SLOT_MAGIC = b"RSDHASH1"
-DEFAULT_GAME_DIR = Path(__file__).resolve().parents[2] / "RoRe_v6"
 
 
 def default_game_dir() -> Path:
-    """RORE_GAME_DIR override, else the in-tree game folder (patch 70 now)."""
-    env = os.environ.get("RORE_GAME_DIR")
-    return Path(env) if env else DEFAULT_GAME_DIR
+    """RORE_GAME_DIR override, else an auto-detected RoRe client folder."""
+    return _paths.game_dir()
 
 # Client key ("server static" point) has been identical in every build so far.
 # Verified by decoding the XOR descriptor in both 9e480bbd and f492a0d4.
@@ -127,8 +127,14 @@ class Pe:
         s = self.section_of(rva)
         if s is None:
             raise ValueError(f"rva 0x{rva:X} unmapped")
-        off = s["raw"] + (rva - s["va"])
-        return self.data[off:off + n]
+        rel = rva - s["va"]
+        avail = max(0, s["rawsize"] - rel)
+        off = s["raw"] + rel
+        take = min(n, avail)
+        raw_bytes = self.data[off:off + take] if take > 0 else b""
+        if len(raw_bytes) < n:
+            raw_bytes += b"\x00" * (n - len(raw_bytes))
+        return raw_bytes
 
 
 def _attest_tables(pe: Pe):
@@ -207,7 +213,7 @@ def code_bound_hash(path: Path) -> bytes:
         off = 0
         while off + 8 <= len(blob):
             page, bsize = struct.unpack_from("<II", blob, off)
-            if bsize < 8:
+            if bsize < 8 or off + bsize > len(blob):
                 break
             for k in range(8, bsize, 2):
                 e = struct.unpack_from("<H", blob, off + k)[0]
@@ -297,9 +303,18 @@ def load_build(game_dir: str | Path | None = None,
 
 
 if __name__ == "__main__":
-    import sys
+    import argparse
 
-    b = load_build(*(sys.argv[1:2] or []))
+    ap = argparse.ArgumentParser(
+        description="Derive every per-build Rog Shield value from the game folder")
+    ap.add_argument("game_dir", nargs="?",
+                    help="folder with rog_shield.dll / RoRe_Client.exe / rog_shield.grf "
+                         "(default: auto-detect, or set RORE_GAME_DIR)")
+    ap.add_argument("--game-dir", dest="game_dir_opt", default=None,
+                    help="optional alias for the positional game_dir argument")
+    ap.add_argument("--dll", help="analyse this rog_shield.dll instead")
+    args = ap.parse_args()
+    b = load_build(args.game_dir_opt or args.game_dir, args.dll)
     print(f"game_dir   {b.game_dir}")
     print(f"dll        {b.dll}")
     print(f"mode       {b.mode}")

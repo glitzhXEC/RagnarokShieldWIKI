@@ -24,6 +24,7 @@ import struct
 import threading
 
 import patch70_q as Q
+import patch86_q as Q86
 import rore_proto as R
 
 CLIENT_PRIV = bytes(range(0x40, 0x60))
@@ -38,17 +39,20 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--game-dir", default=None,
                     help="folder with rog_shield.dll / RoRe_Client.exe / rog_shield.grf "
-                         "(default: the in-tree RoRe_v6, now patch 70)")
+                         "(default: auto-detect, or RORE_GAME_DIR)")
     ap.add_argument("--host-exe", default=None,
                     help="override the main-module file used for q B")
-    ap.add_argument("--expect", choices=("patch70", "patch57", "any"),
+    ap.add_argument("--expect", choices=("patch86", "patch70", "patch57", "any"),
                     default="any", help="assert the build family (default: any)")
     args = ap.parse_args()
     build = R.build_info(args.game_dir)
     host_exe = args.host_exe or str(build.exe)
-    hello48 = build.attest_key == R.P70_ATTEST_KEY
-    if args.expect == "patch70":
-        expect_ok = hello48
+    is_p86 = build.attest_key == R.P86_ATTEST_KEY
+    hello48 = build.attest_key in R.HELLO48_BUILDS
+    if args.expect == "patch86":
+        expect_ok = is_p86
+    elif args.expect == "patch70":
+        expect_ok = build.attest_key == R.P70_ATTEST_KEY
     elif args.expect == "patch57":
         expect_ok = not hello48
     else:
@@ -74,7 +78,9 @@ def main() -> int:
                 hello = R.recv_exact(conn, 48 if hello48 else 32)
                 out["client_pub_ok"] = hello[:32] == client_pub
                 out["hello_token_ok"] = (
-                    hello[32:48] == R.hello_token(CLIENT_PRIV, client_pub, build.client_key)
+                    hello[32:48] == R.hello_token(
+                        CLIENT_PRIV, client_pub, build.client_key,
+                        R.P86_HELLO_KEY if is_p86 else R.HELLO_HMAC_KEY)
                     if hello48 else True
                 )
                 conn.sendall(server_pub + R.server_hello_tag(keys.s2c))
@@ -94,7 +100,8 @@ def main() -> int:
                     build.exe_hash, build.dll_hash, build.grf_hash,
                 ).hex()
                 out["q_sent"] = vals.get("q")
-                out["q_expected"] = Q.q_quote(server_pub, client_pub, build.exe)
+                quote = Q86.q_quote if is_p86 else Q.q_quote
+                out["q_expected"] = quote(server_pub, client_pub, host_exe)
                 out["sv_flag"] = vals.get("sv") == "1"
                 # Dummy login (0x0064) and dummy 0x083E response.
                 hdr2 = R.recv_exact(conn, 4)

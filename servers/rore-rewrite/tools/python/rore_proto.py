@@ -9,7 +9,7 @@ This is the first concrete step toward a no-shield XKore 0 helper:
   * attestation proof (AttestKey + 175-byte block)
 
 It does not implement OpenKore packet parsing or the three-listener proxy yet;
-those are separate layers. `loopback_test.py` proves the protocol offline.
+those are separate layers. `loopback_patch70.py` proves the protocol offline.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import x25519
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 import patch70_q as Q
+import patch86_q as Q86
 import rore_build
 
 # --- constants from the RoRe case -------------------------------------------
@@ -52,6 +53,13 @@ LEGACY_DLL_HASH = bytes.fromhex(
 P70_ATTEST_KEY = bytes.fromhex(
     "1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e"
 )
+# Patch 86: same 48-byte RSHS2 hello, but the HMAC key A and the |q= model
+# were regenerated (11 variants). Verified offline against 783a6b6f.
+P86_ATTEST_KEY = bytes.fromhex(
+    "2a41b6fea1c26435d7cc62b2b2c8921ff7690d91105348b992f3cbefa5ab4ad2"
+)
+P86_HELLO_KEY = bytes.fromhex("b22d47395bb0b857b7b7f8e58ed90e57")
+HELLO48_BUILDS = (P70_ATTEST_KEY, P86_ATTEST_KEY)
 HELLO_LABEL = b"RSHS2"
 HELLO_HMAC_KEY = bytes.fromhex("865830d1385d27e87d516492bca9dd9c")
 DEFAULT_GRF_HASH = bytes.fromhex(
@@ -135,10 +143,11 @@ def derive_keys(client_priv: bytes, client_key: bytes, server_pub: bytes) -> Key
     )
 
 
-def hello_token(client_priv: bytes, client_pub: bytes, client_key: bytes) -> bytes:
-    """Patch-70 16-byte hello token: HMAC(A, "RSHS2"||client_pub||shared1)[:16]."""
+def hello_token(client_priv: bytes, client_pub: bytes, client_key: bytes,
+                hmac_key: bytes = HELLO_HMAC_KEY) -> bytes:
+    """16-byte hello token: HMAC(A, "RSHS2"||client_pub||shared1)[:16]."""
     shared1 = dh(client_priv, client_key)
-    return hmac.new(HELLO_HMAC_KEY, HELLO_LABEL + client_pub + shared1,
+    return hmac.new(hmac_key, HELLO_LABEL + client_pub + shared1,
                     hashlib.sha256).digest()[:16]
 
 
@@ -432,6 +441,7 @@ class RoreClient:
         build: Optional[rore_build.Build] = None,
         host_exe: Optional[str] = None,
         hello48: Optional[bool] = None,
+        q_override: Optional[str] = None,
     ) -> None:
         if build is None and None in (client_key, attest_key, exe_hash, dll_hash, grf_hash):
             build = build_info()
@@ -443,12 +453,13 @@ class RoreClient:
             grf_hash = grf_hash or build.grf_hash
         self.build = build
         self.host_exe = host_exe
+        self.attest_key = attest_key
+        self.is_p86 = attest_key == P86_ATTEST_KEY
         self.hello48 = (hello48 if hello48 is not None
-                        else bool(build is not None
-                                  and build.attest_key == P70_ATTEST_KEY))
+                        else attest_key in HELLO48_BUILDS)
+        self.q_override = q_override
         self.sock = sock
         self.client_key = client_key
-        self.attest_key = attest_key
         self.exe_hash = exe_hash
         self.dll_hash = dll_hash
         self.grf_hash = grf_hash
@@ -478,7 +489,8 @@ class RoreClient:
         self.client_pub = pub(self.client_priv)
         hello = self.client_pub
         if self.hello48:
-            hello += hello_token(self.client_priv, self.client_pub, self.client_key)
+            hello += hello_token(self.client_priv, self.client_pub, self.client_key,
+                                 P86_HELLO_KEY if self.is_p86 else HELLO_HMAC_KEY)
         self.sock.sendall(hello)
         reply = recv_exact(self.sock, 48)
         self.server_pub = reply[:32]
@@ -503,11 +515,22 @@ class RoreClient:
         )
         q_hex = "-"
         host = self.host_exe or (str(self.build.exe) if self.build is not None else None)
-        if host:
+        if self.q_override is not None:
+            q_hex = self.q_override
+        elif host:
             try:
-                q_hex = Q.q_quote(self.server_pub, self.client_pub, host)
-            except Exception:  # noqa: BLE001 - keep the frame buildable
+                quote = Q86.q_quote if self.is_p86 else Q.q_quote
+                q_hex = quote(self.server_pub, self.client_pub, host)
+            except Exception as exc:  # noqa: BLE001 - keep the frame buildable
+                print(f"[rore_proto] |q= failed ({exc}); sending |q=-", file=sys.stderr)
                 q_hex = "-"
+        if self.server_pub:
+            if self.is_p86:
+                self.q_variant = self.server_pub[0x0D] % 11
+                self.q_nibble = self.server_pub[0x16] & 0x0F
+            else:
+                self.q_variant = self.server_pub[0x17] % 12
+                self.q_nibble = self.server_pub[0x03] & 0x0F
         plain = attestation_plaintext(
             proof, self.hwid, self.parts, self.s_byte, q_hex=q_hex
         )
@@ -598,6 +621,8 @@ class RoreClient:
             raise RuntimeError("handshake not done")
         hdr = recv_exact(self.sock, 4)
         total = struct.unpack(">I", hdr)[0]
+        if total < 16 or total > 4 * 1024 * 1024:
+            raise ValueError(f"invalid record frame length: {total}")
         body = recv_exact(self.sock, total)
         plain = open_frame(self.keys.s2c, self.rx_counter, DIR_S2C, hdr + body)
         self.rx_counter += 1
@@ -613,11 +638,11 @@ class RoreClient:
 def _cli() -> int:
     ap = argparse.ArgumentParser(description="RoRe protocol self-test (offline)")
     ap.add_argument("--selftest", action="store_true", help="run the loopback test")
-    args = ap.parse_args()
+    args, rest = ap.parse_known_args()
     if args.selftest:
-        import loopback_test
+        import loopback_patch70
 
-        return loopback_test.main()
+        return loopback_patch70.main(rest)
     ap.print_help()
     return 0
 

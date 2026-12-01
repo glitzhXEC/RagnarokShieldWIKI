@@ -1,7 +1,7 @@
 # RoRe : Rewrite The Story (`rore-rewrite`)
 
 > **Target:** RoRe : Rewrite The Story (`RoRe_v6` + `rog_shield.dll`)
-> **Latest Documented Build:** Patch 82 (`rore.dat` `patch_id = 0x52`, 2026-11-28 — content-only; `rog_shield.dll` unchanged at Patch 70 / `b1da3292`)
+> **Latest Documented Build:** Patch 89 (`patch_id = 0x59`, 2026-12-01 — content-only `itemInfo.lua`; **`rog_shield.dll` updated at Patch 86 / `0x56` `783a6b6f`**; unpatched local reference folder `RoRe_v6` remains at Patch 82 / `b1da3292`, live login verified with an updated Patch 89 / Patch 86 copy)
 > **Scope:** `rog_shield.dll` protocol/anti-cheat across patches, GRF v2/v3 decryption, and curated working tools (website/web-portal material excluded).
 
 ---
@@ -43,8 +43,10 @@
 | **Patch 57** (2026-11-19) | `0x39` (57) | `1,287,168 B` `7e2c3890…10262` | `37b05db2…e9f0` (**Mode 2**, `.ggk`) | `23f812e2…2c6d9` | Added `0x0C5B` LiveProof VM (29 opcodes, `RSLP` 116 B), enforcing `RSMC` `status=0` + `code 15`, posted-key blocking, W11–W14 | [`patch-57-7e2c3890.md`](rog-shield/patches/patch-57-7e2c3890.md) |
 | **Patch 70** (2026-11-25) | `0x46` (70) | `1,774,080 B` `b1da3292…ae83` | `1b0a15db…ef33e` (**Mode 2**, `.ggk`) | `23cb125f…9fa0a` | **48 B client hello** (`RSHS2`), `\|sv=1` + `\|q=` (12 HMAC variants, 6 bound to `RoRe_Client.exe` slices), `\|pramool=1`, `dev_token.bin` log gate (`0x52311`), W15/RDP forensics | [`patch-70-b1da3292.md`](rog-shield/patches/patch-70-b1da3292.md) |
 | **Patches 73–82** (2026-11-28) | `0x49..0x52` (73, 81, 82) | *Unchanged* (`b1da3292…ae83`) | *Unchanged* | *Unchanged* | **Content-only** (`retro_patch.grf` Lua/tables/worldmap + `SystemEN\itemInfo.lua` + `System\monster_size_effect_new.lub`); zero shield/protocol changes | [`patch-70-b1da3292.md#7-follow-up-patcher-audit-patches-7382-patch_id-0x52-2026-11-28--content-only`](rog-shield/patches/patch-70-b1da3292.md#7-follow-up-patcher-audit-patches-7382-patch_id-0x52-2026-11-28--content-only) |
+| **Patch 86** (2026-12-01) | `0x56` (86) | `1,820,160 B` `783a6b6f…0d2ca` | `2a41b6fe…ab4ad2` (**Mode 2**, `.ggk`) | `9b63dd1b…448e98` | **Rotated `RSHS2` Key `A`** (`b22d4739…`), **rotated `\|q=`** (11 variants via `server_pub[0x0D] % 11`, `B` nibble `server_pub[0x16] & 0x0F`, 9/11 host-exe bound, new `T1`/`T2`), `NtQuerySystemInformation` migration, SID/DACL handle audit, expanded remote-desktop list, SIGNO/HookDLL checks | [`patch-86-783a6b6f.md`](rog-shield/patches/patch-86-783a6b6f.md) |
+| **Patch 89** (2026-12-01) | `0x59` (89) | *Unchanged* (`783a6b6f…0d2ca`) | *Unchanged* | *Unchanged* | **Content-only** (`SystemEN\itemInfo.lua` + `System\monster_size_effect_new.lub`); supersedes Patch 82 | [`patch-86-783a6b6f.md#8-follow-up-patcher-audit-patch-89-patch_id-0x59-2026-12-01--content-only`](rog-shield/patches/patch-86-783a6b6f.md#8-follow-up-patcher-audit-patch-89-patch_id-0x59-2026-12-01--content-only) |
 
-### Invariant Values Across All Documented Patches (Baseline → Patch 70)
+### Invariant Values Across All Documented Patches (Baseline → Patch 86)
 
 | Item | Value | Status |
 |---|---|---|
@@ -58,19 +60,21 @@
 
 ---
 
-## 4. Overall Research Status Matrix (Patch 70)
+## 4. Overall Research Status Matrix (Patch 70 → Patch 86)
 
 | Subsystem | Status | Notes |
 |---|---|---|
-| X25519 + RSHS2 48 B Handshake | `PROVEN (Binary + Live)` | Verified offline and via one-shot live Patch 70 login probe |
-| HKDF-Expand + ChaCha20-Poly1305 | `PROVEN (Binary + Live)` | 100% standard RFC 8439 + RFC 5869 block 1 (`0x01`) |
-| 175 B Attestation Proof & HWID | `PROVEN (Binary + Live)` | Server recomputes HWID from `p=` (`code 16` on mismatch) |
-| Patch 70 `\|q=` (12 variants + `B`) | `PROVEN (Binary + Live)` | 24/24 q vectors + 16/16 B vectors; accepted live on login path |
-| `0x0C54` RSHB & `0x0C58` RSUP | `PROVEN (Binary + Live)` | Pure-Python answers accepted across full sessions |
-| `0x0C5A` RSMC (MemCheck) | `PROVEN (Binary)` / `PARTIAL (Live)` | Patch 70 `status` (`0=ok`) and `kind=1` (`0x100537D0`) mapped; live char/map digest policy on Patch 70 needs a permitted real account |
-| `0x0C5B` LiveProof VM & `RSLP` | `PROVEN (Binary / Offline)` | 15/15 selftest vs Patch 70 DLL (`0xE4880`); never observed live yet; requires live game memory + frame counter (`0x1097B91C`) |
+| X25519 + RSHS2 48 B Handshake | `PROVEN (Binary + Live P70/P86)` | Format unchanged; Patch 86 rotated `RSHS2` Key `A` to `b22d47395bb0b857b7b7f8e58ed90e57` — accepted by the live login server on 2026-12-01 |
+| HKDF-Expand + ChaCha20-Poly1305 | `PROVEN (Binary + Live)` | 100% standard RFC 8439 + RFC 5869 block 1 (`0x01`) — unchanged in Patch 86 |
+| 175 B Attestation Proof & HWID | `PROVEN (Binary + Live P70/P86)` | Server recomputes HWID from `p=` (`code 16` on mismatch); Patch 86 rotated `AttestKey` & `DllSelfHash`; live login accepted a synthetic HWID on 2026-12-01 |
+| `\|q=` Quote (Host-Exe `B` + Variants) | `PROVEN (Live P70/P86)` | Patch 70 (12 variants) solved 24/24 live; **Patch 86 (11 variants)** extracted and verified **352/352** offline against `783a6b6f`, then accepted live on 2026-12-01 (`patch86_q.py` + `q86_probe.c`) |
+| `0x0C54` RSHB & `0x0C58` RSUP | `PROVEN (Binary + Live)` | Pure-Python answers accepted across full sessions; answering `0x0C58` with `status=2` prevents `0x0C57 code 17` |
+| `0x0C5A` RSMC (MemCheck) | `PROVEN (Binary)` / `PARTIAL (Live)` | `status` (`0=ok`) unchanged; `kind=1` anchor shifted to `0x10057210` in Patch 86; the 2026-12-01 live session produced no `code 15` |
+| `0x0C5B` LiveProof VM & `RSLP` | `PROVEN (Binary / Offline)` | 15/15 selftest vs Patch 70 DLL (`0xE4880`); Patch 86 VM at `0xEC880` (same 29 opcodes / 256 steps / 15 s), frame counter `0x1098BE6C`; **observed live 2026-12-01 (187 B), not answered** |
 | GRF v2/v3 Extraction & Decryption | `PROVEN (Offline)` | `data.grf` (Gravity DES, 223,035 entries) and `retro_*.grf` (GRF Editor PRGA via `cps.dll+0x296A4`) fully solved |
-| Native C Port (`tools/native/`) | `PROVEN (Patch 57 only)` | Needs Patch 70 `RSHS2` 48 B hello + `\|sv=1` + `\|q=` ported before live use |
+| Native C Port (`tools/native/`) | `PROVEN (Patch 57 only)` | Needs `RSHS2` 48 B hello + `\|sv=1` + Patch 86 `\|q=` ported before live use |
+
+> **Live Patch 86 (2026-12-01):** Login → Char (empty list) → create `A000A0DC4` (Novice, slot 0) → Map `new_1-1` → logout, using a synthetic HWID and the pure-Python relay. No `0x0C57` notices; `0x0C5B` was observed (187 B) but not answered. Details: [`patch-86-783a6b6f.md` §9](rog-shield/patches/patch-86-783a6b6f.md#9-live-patch-86-session-2026-12-01) and [`07-openkore-integration.md`](rog-shield/07-openkore-integration.md).
 
 ---
 
@@ -79,4 +83,6 @@
 - **Never run `RoRe_Client.exe` under a debugger or elevated parent shell** (`ParentKill`/`HolderWatch`).
 - **Never copy test DLLs into the real game directory** (`rog_shield\blacklist_dlls\` will quarantine them).
 - **Never reuse the same HWID while the real client is online** (kicks the live session).
+- **Live relay tests** use a freshly generated synthetic HWID (`gen_synthetic_hwid.py`) and keep credentials out of the wiki; the account's first login binds the identity.
+- **`0x0C5B` LiveProof** is captured to `liveproof.log` but not answered; a headless session that stays on the map may be kicked after the 15 s VM timeout.
 - **Offline probes** (`seal_vector.c`, `verify_vector.c`, `liveproof_probe.c`, `patch70_q_probe.c`) load a copy of `rog_shield.dll` in an isolated process and never touch the network.

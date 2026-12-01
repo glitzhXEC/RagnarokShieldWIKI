@@ -19,15 +19,18 @@ Read-only. Does not load the DLL.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 from pathlib import Path
 
 import pefile
 
-ROOT = Path(__file__).resolve().parent.parent
-DLL = ROOT / "external" / "game" / "rog_shield.dll"
+import _paths
+
 MAGIC = b"RSDHASH1"
 SLOT_LEN = 0x48
+# Baseline (9e480bbd) reference values; use --expect-rva / --expect-hash to
+# assert a specific build instead of the original one.
 HARDCODED_RVA = 0x97D28
 TARGET = bytes.fromhex(
     "498387f5689835f6572d3b65f95812cab4bb34085cc280dae51270e92d6e435c"
@@ -44,8 +47,18 @@ def file_off_to_rva(pe: pefile.PE, off: int) -> int | None:
 
 
 def main() -> int:
-    data = DLL.read_bytes()
-    pe = pefile.PE(str(DLL))
+    ap = argparse.ArgumentParser(
+        description="Verify the RSDHASH1 DllSelfHash slot of a rog_shield.dll")
+    ap.add_argument("dll", nargs="?", help="rog_shield.dll (default: auto-detect)")
+    ap.add_argument("--expect-rva", type=lambda s: int(s, 0),
+                    help="assert the slot RVA (e.g. 0x1389D8)")
+    ap.add_argument("--expect-hash",
+                    help="assert the decoded 32-byte hash (64 hex chars)")
+    args = ap.parse_args()
+
+    dll = _paths.dll_path(args.dll)
+    data = dll.read_bytes()
+    pe = pefile.PE(str(dll))
     base = pe.OPTIONAL_HEADER.ImageBase
 
     slot_off = data.find(MAGIC)
@@ -66,12 +79,11 @@ def main() -> int:
     actual = hashlib.sha256(image).digest()
 
     slot_rva = file_off_to_rva(pe, slot_off)
-    print(f"dll              {DLL}")
+    print(f"dll              {dll}")
     print(f"file size        {len(data)}")
     print(f"image base       0x{base:08X}")
     print(f"slot file offset 0x{slot_off:X}")
     print(f"slot RVA         0x{slot_rva:X}" if slot_rva is not None else "slot RVA unknown")
-    print(f"hardcoded RVA    0x{HARDCODED_RVA:X}")
     print(f"slot magic       {slot[:8].decode('ascii')}")
     print(f"xor key          {key.hex()}")
     print(f"masked hash      {masked.hex()}")
@@ -79,9 +91,9 @@ def main() -> int:
     print(f"actual hash      {actual.hex()}")
     print(f"file sha256      {hashlib.sha256(data).hexdigest()}")
 
-    ok_slot = slot_rva == HARDCODED_RVA
-    ok_target = expected == TARGET
     ok_hash = actual == expected
+    ok_slot = True if args.expect_rva is None else slot_rva == args.expect_rva
+    ok_target = True if not args.expect_hash else expected.hex() == args.expect_hash.lower()
     print(f"PASS slot_rva={ok_slot} expected={ok_target} self_hash={ok_hash}")
     print(f"RESULT={'PASS' if (ok_slot and ok_target and ok_hash) else 'FAIL'}")
     return 0 if (ok_slot and ok_target and ok_hash) else 1

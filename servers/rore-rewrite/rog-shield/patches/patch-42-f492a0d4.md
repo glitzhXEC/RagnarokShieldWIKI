@@ -1,6 +1,6 @@
 # Patch 42 (`f492a0d4`, `patch_id 0x2A`, 2026-11-16)
 
-> **Status:** `PROVEN (Binary + Live)`. Superseded by Patch 57 → 70.
+> **Status:** `PROVEN (Binary + Live)`. Superseded by Patch 57 → 70 → 86.
 > **Headline Changes:** Introduced the executable **`.ggk`** section, **code-bound `AttestKey` Mode 2**, **BotWatch W1–W10**, and **`0x0C5A` MemCheck**.
 
 ---

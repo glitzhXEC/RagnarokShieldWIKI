@@ -1,6 +1,6 @@
 # 04 — Anti-Cheat, BotWatch, Input Hooks & Forensics
 
-> **Status:** `PROVEN (Binary / Static)` through Patch 70 (`b1da3292`).
+> **Status:** `PROVEN (Binary / Static)` through Patch 86 (`783a6b6f`; Patch 70 `b1da3292` baseline + Patch 86 additions below). A **live Patch 86 session on 2026-12-01** (login → create → map → logout) produced no BotWatch/RDP/forensics notices; `0x0C5B` was issued on the map connection.
 > **Important Distinction:** Most BotWatch / W-series checks carry `"REPORT ONLY: the bot watch itself blocks, changes and closes nothing"` / `"close is off"`. Hard client termination (`BotKill` / virus check / proxy DLL rejection) applies only to critical findings.
 
 ---
@@ -43,6 +43,12 @@
 - Flags external processes holding handles to the game with `read/write/thread/dup/suspend` rights, foreign threads, suspended threads (`SUSPENDED by another program`), and exception hooks.
 - Hard-closes the game for `BotKill` CRITICAL triggers and known virus/spoof DLLs (`lpk.dll`, fake `symsrv.dll` / FloodFix).
 - `ParentKill` / `HolderWatch`: Do not launch `RoRe_Client.exe` under a debugger or elevated shell.
+
+### 2.5 Patch 86 (`783a6b6f`) Forensics & Detection Additions
+- **Process Enumeration (`NtQuerySystemInformation`):** Removed `KERNEL32!Process32First` / `Process32Next` imports (added `LoadLibraryExA`) and added slow-enumeration watchdog diagnostics (`"Windows process list slow (inside NtQuerySystemInformation), report only, no close even past"`, `up to 1800 s while it keeps progressing`).
+- **SID / DACL Handle Auditing (`ADVAPI32`):** Added `CopySid`, `EqualSid`, `GetLengthSid`, `IsValidSid`, `IsWellKnownSid` with handle-holder classification (`dacl-would-deny`, `SeDebugPrivilege`, `SYSTEM (allowed)`, `our launcher`, `started the game`, `same user`/`other account`/`service account`, and 24-hour per-PC dedup).
+- **Expanded Remote-Desktop List:** Added `TeamViewer_Desktop.exe`, `UltraViewer.exe`, `UltraViewer_Desktop.exe`, `SRServer.exe`, `SRFeature.exe`, `ToDesk.exe`, `AweSun.exe`, `SunloginClient.exe`, `winvnc.exe`, `tvnserver.exe`, `vncserver.exe`, `winvnc4.exe`, and `sunshine.exe`.
+- **Input / Hardware / Signer Checks:** Added click-distribution metric (`clicks outside the first 16 spots`), UTF-16LE signer `Petrus Eduard Verbeek`, `\Program Files (x86)\SIGNO KB-721 Device\`, `\Program Files (x86)\SIGNO KB-724 Device\`, and `HookDLL.dll`. See [`patches/patch-86-783a6b6f.md`](patches/patch-86-783a6b6f.md).
 
 ---
 

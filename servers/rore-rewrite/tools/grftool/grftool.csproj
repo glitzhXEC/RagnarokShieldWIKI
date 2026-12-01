@@ -5,12 +5,13 @@
     <Nullable>disable</Nullable>
     <AssemblyName>grftool</AssemblyName>
     <RootNamespace>grftool</RootNamespace>
+    <PatcherLibsDir Condition="'$(PatcherLibsDir)' == ''">patcher_libs</PatcherLibsDir>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="grf"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\grf.dll</HintPath></Reference>
-    <Reference Include="tokeilibrary"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\tokeilibrary.dll</HintPath></Reference>
-    <Reference Include="utilities"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\utilities.dll</HintPath></Reference>
-    <Reference Include="zlib.net"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\zlib.net.dll</HintPath></Reference>
-    <Reference Include="encryption"><HintPath>C:\Users\glitz\OneDrive\Desktop\Rune-Ro\patcher_libs\encryption.dll</HintPath></Reference>
+    <Reference Include="grf"><HintPath>$(PatcherLibsDir)\grf.dll</HintPath></Reference>
+    <Reference Include="tokeilibrary"><HintPath>$(PatcherLibsDir)\tokeilibrary.dll</HintPath></Reference>
+    <Reference Include="utilities"><HintPath>$(PatcherLibsDir)\utilities.dll</HintPath></Reference>
+    <Reference Include="zlib.net"><HintPath>$(PatcherLibsDir)\zlib.net.dll</HintPath></Reference>
+    <Reference Include="encryption"><HintPath>$(PatcherLibsDir)\encryption.dll</HintPath></Reference>
   </ItemGroup>
 </Project>

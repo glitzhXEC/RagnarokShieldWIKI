@@ -1,5 +1,6 @@
 # 05 — Static Inspection Playbook (When a New `rog_shield.dll` Patch Drops)
 
+> **Status:** `PROVEN (Binary / Offline)` — Verified across Baseline, Patch 42, Patch 57, Patch 70, and Patch 86.
 > **Purpose:** Offline, read-only workflow for any AI agent or researcher to reverse-engineer a new `rog_shield.dll` patch without launching the game or touching the live server.
 
 ---
@@ -8,7 +9,7 @@
 
 1. **Binary First:** Always hash `rog_shield.dll`, `RoRe_Client.exe`, `rog_shield.grf`, and `rore.dat` before assuming anything stayed the same.
 2. **Never Trust Old RVAs:** Whenever `.text` or `.ggk` grows, every RVA shifts. Locate functions via **string/constant/instruction anchors**.
-3. **Separate Code Presence from Live Enforcement:** Finding a handler (e.g., `0x0C5B`) proves client support, not that the server actively sends it.
+3. **Separate Code Presence from Live Enforcement:** Finding a handler (e.g., `0x0C5B`) proves client support, not that the server actively sends it. *(Patch 86: `0x0C5B` was confirmed live on 2026-12-01 — 187 B on the map connection.)*
 4. **Check Enforcing vs Report-Only:** Look for `REPORT ONLY` / `close is off` strings next to new forensics strings.
 
 ---
@@ -19,7 +20,7 @@
    - Check file size, SHA-256, PE `TimeDateStamp`, `rore.dat` `patch_id` (`tools/python/decode_rore_dat.py`), and PE sections (confirm `.ggk` is executable `0x20000000`).
 2. **Handshake, KDF & Key Masking:**
    - Xref `rog_shield-noise-nk-v1` → `derive_keys`.
-   - In Handshake (`.text`), check `send` / `recv` byte counts (`0x30` = 48 B in Patch 70) and `RSHS2` token generation.
+   - In Handshake / `setup`, check `send` / `recv` byte counts (`0x30` = 48 B in Patch 70+) and **`RSHS2` Key `A` (rotates per build — e.g. Patch 70 `865830d1…` vs Patch 86 `b22d4739…`)**.
    - Confirm `verify` runs two X25519 multiplies, verifies 16 B `server_tag` with empty plaintext + 9 B AAD, and calls `key_mask`.
 3. **Record Layer (`seal` / `unseal`):**
    - Anchor on `expand 32-byte k` and slot stride `0x80F8` (`cmp dword ptr [esi+4], 2`).
@@ -30,7 +31,7 @@
 5. **Attestation Frame & `|q=` Quote:**
    - Search `.rdata` for `|sv=1`, `|lp=1`, `|id=1`, `|up=1`, `|mc=1`, `|relic=1`, `|lockdeal=1`, `|pramool=1` (and any new `|flag=1`).
    - Confirm proof HMAC length (`push 0xAF` = 175 B) and `u32(1)`.
-   - Check `q` dispatcher jump table (12 variants in Patch 70) and `GetModuleFileNameW(NULL)` slice tables `T1`/`T2`.
+   - Check `q` dispatcher jump table (**rotates per build**: 12 variants via `server_pub[0x17] % 12` in Patch 70 → 11 variants via `server_pub[0x0D] % 11` in Patch 86) and `GetModuleFileNameW(NULL)` slice tables `T1`/`T2` + `uses_B`. Patch 70 and Patch 86 are already implemented in [`../tools/python/patch70_q.py`](../tools/python/patch70_q.py) / [`../tools/python/patch86_q.py`](../tools/python/patch86_q.py); diff a new build's variant functions against them before re-extracting.
 6. **`0x0C5x` Control Plane:**
    - Anchor on `RSHB` (`0x34` / 52 B, HMAC 183), `RSUP` (`0x64` / 100 B, HMAC 139), `RSMC` (`0x74` / 116 B, HMAC 155), `RSLP` (`0x74` / 116 B, HMAC 155).
    - Check dispatch switch for `0x0C50`..`0x0C65` (watch for new opcodes like `0x0C5C`).

@@ -115,7 +115,7 @@ int rore_pe_image_info(const char *path, uint32_t *image_base,
  *   memcheck  (0x0C5A): "RSMC" + ... + HMAC("RS-MC-1", body[0:84])   = 116 B
  *
  * memcheck body (all little-endian):
- *   [0:4] RSMC   [4:8] seq   [8] kind   [9] status (3 ok / 2 failed)
+ *   [0:4] RSMC   [4:8] seq   [8] kind   [9] status (0 ok / 1 default / 2 no mod / 3 read fail)
  *   [10:12] zero [12:16] rva [16:20] size (<= 0x1000)
  *   [20:24] module base  [24:28] module SizeOfImage
  *   [28:44] nonce [44:76] sha256(module_base + rva, size)

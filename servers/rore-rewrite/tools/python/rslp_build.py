@@ -34,9 +34,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import liveproof_vm as VM  # noqa: E402
+import _paths  # noqa: E402
 
 P70_ATTEST = bytes.fromhex(
     "1b0a15db9ff228912d4a8164b3f6eddcdcfe09adc8e142c860618eb10baef33e")
@@ -76,9 +77,10 @@ def build_rslp(attest: bytes, conn64: bytes, slot_id: int, hdr16: bytes,
 
 
 def dll_hmac(dll: Path, key: bytes, data: bytes) -> bytes:
-    probe = ROOT / "tools" / "key_probe.exe"
-    if not probe.exists():
-        raise FileNotFoundError(probe)
+    probe = _paths.probe("key_probe.exe")
+    if probe is None:
+        raise FileNotFoundError(
+            "key_probe.exe not found (build c-probes/key_probe.c or set RORE_PROBE_DIR)")
     out = subprocess.run(
         [str(probe), "hmac", str(dll), "F2920", key.hex(), data.hex()],
         capture_output=True, text=True, timeout=30).stdout

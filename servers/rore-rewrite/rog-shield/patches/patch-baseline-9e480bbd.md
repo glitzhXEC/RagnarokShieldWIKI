@@ -1,6 +1,6 @@
 # Patch Baseline (`9e480bbd`, `patch_id 0x29` / Manual Patch)
 
-> **Status:** Historical baseline (`PROVEN (Binary + Live)` at the time). Superseded by Patch 42 → 57 → 70.
+> **Status:** Historical baseline (`PROVEN (Binary + Live)` at the time). Superseded by Patch 42 → 57 → 70 → 86.
 > This is the build where the core X25519 + HKDF-Expand + ChaCha20-Poly1305 + 175 B HMAC proof protocol was first completely solved and validated byte-for-byte against the real DLL.
 
 ---
@@ -60,4 +60,4 @@
 <hwid>|1|<proof_hex_64>|1|p=<guid>,<vol>,<smbios>,<disk>,<mac>,<id8>,<vm>|s=<hex>|id=1|up=1|conn=1|mc=1|relic=1|lockdeal=1
 ```
 - No `|lp=1`, no `|sv=1`, no `|q=`, no `|pramool=1`.
-- Offline test vectors in `tools/python/protocol_ref.py` and `tools/python/handshake_vector.py` were built against this baseline.
+- Offline test vectors in [`tools/python/protocol_ref.py`](../../tools/python/protocol_ref.py) were built against this baseline.

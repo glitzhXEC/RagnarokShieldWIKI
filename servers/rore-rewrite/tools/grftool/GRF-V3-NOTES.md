@@ -1,11 +1,7 @@
 # GRF v3 support - implemented and verified (2026-11-15)
 
-Status: **v3 file table implemented in `Program.cs`** and verified against
-`data.grf` (4.4 GB) plus `retro_data.grf` / `retro_costume.grf`. v2 behaviour
-is unchanged (`retro_patch.grf` still yields 61 entries, all verifying).
-Entry *contents* are a second, separate gate - see "Still open".
-
-Copied here from `X0gepard\tools\grftool` on 2026-11-15 so the RoRE project owns it.
+> **Status:** `PROVEN (Binary / Offline)` — v3 file table and content ciphers implemented in `Program.cs` and verified against `data.grf` (4.4 GB) plus `retro_data.grf` / `retro_costume.grf`. v2 behaviour is unchanged (`retro_patch.grf` yielded 61 entries in the 2026-11-15 snapshot; grew to 72 entries by Patch 70 — see [`../../grf/grf-decryption.md`](../../grf/grf-decryption.md)).
+Entry *contents* are solved in `Program.cs` — see "Entry content ciphers" below.
 
 ## Header layout (measured, corrected)
 
@@ -99,31 +95,30 @@ store plain zlib - so the DES branch is code-verified but never taken here.
 ## Commands and outputs (2026-11-15)
 
 ```
-cd C:\Users\glitz\OneDrive\Desktop\RoRE\tools\grftool
+cd servers\rore-rewrite\tools\grftool
 
-> dotnet run -- verify C:\Users\glitz\OneDrive\Desktop\RoRe_v6\retro_patch.grf
-loaded C:\Users\glitz\OneDrive\Desktop\RoRe_v6\retro_patch.grf: 61 entries (61 new) encrypted=False
-verify C:\Users\glitz\OneDrive\Desktop\RoRe_v6\retro_patch.grf: ok=61 bad=0 skipped_crypted=0 sampled=61/61
+> dotnet run -- verify <CLIENT_DIR>\retro_patch.grf
+loaded <CLIENT_DIR>\retro_patch.grf: 61 entries (61 new) encrypted=False
+verify <CLIENT_DIR>\retro_patch.grf: ok=61 bad=0 skipped_crypted=0 sampled=61/61
 
-> dotnet run -- verify C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf
+> dotnet run -- verify <CLIENT_DIR>\data.grf
 v3 table @0x104C8FFF7 (+4): 223620 records, 223035 files, zlib 16149692 bytes
-loaded C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf: 223035 entries (223035 new) encrypted=False
-verify C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf: ok=403 bad=0 skipped_crypted=97 sampled=500/223035
+loaded <CLIENT_DIR>\data.grf: 223035 entries (223035 new) encrypted=False
+verify <CLIENT_DIR>\data.grf: ok=403 bad=0 skipped_crypted=97 sampled=500/223035
 
-> dotnet run -- find C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf new_1-1
+> dotnet run -- find <CLIENT_DIR>\data.grf new_1-1
 v3 table @0x104C8FFF7 (+4): 223620 records, 223035 files, zlib 16149692 bytes
-loaded C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf: 223035 entries (223035 new) encrypted=False
-(no match - see "new_1-1 does not exist" below)
+loaded <CLIENT_DIR>\data.grf: 223035 entries (223035 new) encrypted=False
+(no match - see "new_1-1.gat in GRF vs live spawn" below)
 
-> dotnet run -- get C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf data\new_1-1.gat C:\Users\glitz\OneDrive\Desktop\RoRE\tools\grftool\new_1-1.gat
-no entry matching 'data\new_1-1.gat' in C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf (223035 entries)
+> dotnet run -- get <CLIENT_DIR>\data.grf data\new_1-1.gat out\new_1-1.gat
+no entry matching 'data\new_1-1.gat' in <CLIENT_DIR>\data.grf (223035 entries)
 ```
 
-Substitute extraction of a real, unencrypted map (the requested `new_1-1.gat`
-does not exist in this GRF):
+Substitute extraction of a real, unencrypted map (`new_1-1.gat` is not inside `data.grf`):
 
 ```
-> dotnet run -- get C:\Users\glitz\OneDrive\Desktop\RoRe_v6\data.grf data\iz_int03.gat C:\Users\glitz\OneDrive\Desktop\RoRE\tools\grftool\iz_int03.gat
+> dotnet run -- get <CLIENT_DIR>\data.grf data\iz_int03.gat out\iz_int03.gat
 data\iz_int03.gat flags=1 comp=1535 dec=128014 got=128014 head=47-52-41-54-01-02-50-00
 
 iz_int03.gat  128014 bytes
@@ -143,45 +138,24 @@ GET /data/iz_int03.gat -> 200, 128014 bytes, same sha256
 port 8123 free again after stop
 ```
 
-## new_1-1 does not exist
+## `new_1-1.gat` in GRF vs live spawn
 
-`new_1-1` is not in `data.grf`, nor in `retro_data.grf`, `retro_costume.grf`,
-the `retro_patch*`/`retro_route`/`retro_palette` GRFs, nor in
-`Rune-Ro\data.grf`. `data.grf` carries 1075 `.gat` maps, all with the
-`1@xxx` / `prontera`-style kRO names (`1@cata`, `iz_int03`, `prt_fild08`, ...).
-Whatever the RoRe start map is, it is one of those, not `new_1-1`.
+`new_1-1.gat` was not found in `data.grf`, `retro_data.grf`, `retro_costume.grf`,
+or `retro_patch.grf` during the 2026-11-15 GRF scan (`data.grf` carries 1075 `.gat`
+maps). Note: the 2026-12-01 live Patch 86 session confirmed that newly created
+characters **do** spawn on `new_1-1.gat` at `(53, 111)` (see
+[`patch-86-783a6b6f.md`](../../rog-shield/patches/patch-86-783a6b6f.md) §9).
 
-## Still open: entry contents
+## Entry content ciphers (Solved 2026-11-15)
 
-**RESOLVED 2026-11-15** — both content ciphers are now implemented; see
-`C:\Users\glitz\OneDrive\Desktop\X0gepard\investigations\grf-cipher.md` for the
-algorithms and proof. Summary:
+Both content ciphers are implemented in `Program.cs`; see
+[`../../grf/grf-decryption.md`](../../grf/grf-decryption.md) for the full
+algorithms and verification vectors:
 
-* `data.grf` flags 0x02/0x04 uses Gravity's **keyless** single-round Feistel
+* `data.grf` flags `0x02`/`0x04` use Gravity's **keyless** single-round Feistel
   ("DesDecryption" in `utilities.dll`), not standard DES; shuffle applies to the
-  non-decoded blocks every 7th block. All 41281 ciphered entries now inflate to
-  their declared size.
+  non-decoded blocks every 7th block. All 41,281 ciphered entries inflate cleanly.
 * `retro_data.grf` / `retro_costume.grf` / `retro_route.grf` use GRF Editor's
   keyed PRGA; the 260-byte key was recovered from `RoRe_v6\cps.dll+0x296A4`
   (seed + S-box obfuscated with `*47`, CRC32 = `F9C38A6D`), stored as
   `rore_grf_key.bin` next to this tool.
-
-The history below records what was known before the fix.
-
-* `data.grf`, flags per record: 0x01 181754, 0x03 30621, 0x05 10660,
-  0x00 585. The 41281 records with 0x02/0x04 set hold ciphered contents
-  (18.5% of the archive). Not DES with key 01..08, not the Rune PRGA with
-  `rune_grf_sbox.bin`.
-* `retro_data.grf` (1218 entries) and `retro_costume.grf` (308618) are
-  ciphered **entirely** even though their flags say 0x01, so they cannot be
-  served as-is either.
-* `grf.dll` (Tokei's GRF library, already referenced by `grftool`) does decode
-  them - it exposes `FileEntry.DesDecrypt` / `DesDecryptPrealigned` /
-  `GrfEditorDecrypt`, so the scheme is implemented there and can be recovered
-  from that assembly (or from the client) next.
-
-**Solved** (2026-11-15): `data.grf` uses the keyless "Gravity DES" from
-`utilities.dll!DesDecryption` (single-round Feistel, fixed S-boxes) and the
-`retro_*.grf` family uses GRF Editor's whole-file PRGA with the 260-byte key
-shipped as `rore_grf_key.bin`. `serve` and `get` now decode every entry;
-algorithm and evidence: `X0gepard\investigations\grf-cipher.md`.

@@ -4,8 +4,7 @@
 # lines 0064..0BAE). This file only diverges where the *client's own* table says
 # something different, or where RoRe adds a packet upstream never had.
 #
-# Ground truth = the leaked RoPlay/roBrowser bundle
-#   C:\Users\glitz\OneDrive\Desktop\X0gepard\leak\testbypass.js
+# Ground truth = the archived RoPlay bundle (shields/gepard/ref/RoPlay.js)
 # which embeds the client's per-year length tables (Network/Packets/
 # packets2021_len_main) plus hard-coded overrides in Network/PacketLength.js.
 # The tables were extracted with tools/packets/extract-bundle-tables.cjs and

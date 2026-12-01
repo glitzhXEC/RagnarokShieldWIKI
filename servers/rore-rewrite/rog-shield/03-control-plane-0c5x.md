@@ -1,6 +1,6 @@
 # 03 — `0x0C5x` Control Plane & `0x0C5B` LiveProof VM
 
-> **Status:** `0x0C54`, `0x0C58`, `0x0C5A` are `PROVEN (Binary + Live)`; `0x0C5B` (LiveProof VM) is `PROVEN (Binary / Offline, 15/15 vs Patch 70 DLL)` and **not yet observed live**.
+> **Status:** `0x0C54`, `0x0C58`, `0x0C5A` are `PROVEN (Binary + Live)`; `0x0C5B` (LiveProof VM) is `PROVEN (Binary / Offline, 15/15 vs Patch 70 DLL)` and was **observed live on 2026-12-01** (187 B on the map connection) but is not answered yet.
 
 Inside the same ChaCha20-Poly1305 record layer, three kinds of plaintext travel:
 1. Standard RO packets (`0x0064`, `0x0436`, …)
@@ -60,6 +60,7 @@ Answer (100 B):
            # HMAC input = 139 bytes
 ```
 - 5 consecutive unanswered `0x0C58` while answering `0x0C54` → `0x0C57 code 17` (headless kick). Answering with `status = 2` resets the counter.
+- **Live 2026-12-01:** the current [`rore_proxy3.py`](../tools/python/rore_proxy3.py) answers `0x0C58` with `status=2`; the earlier relay did not and the server sent `0x0C57 code 17` after five unanswered questions (observed 2026-11-19).
 
 ---
 
@@ -73,7 +74,7 @@ Answer (116 B):
   [4:8]    seq            (echo — wrong seq -> code 11)
   [8]      kind           0 = RoRe_Client.exe (GetModuleHandleW(NULL))
                           1 = rog_shield.dll (GetModuleHandleExA FROM_ADDRESS:
-                              Patch 42: 0x10035F60, Patch 70: 0x100537D0)
+                              Patch 42: 0x10035F60, Patch 70: 0x100537D0, Patch 86: 0x10057210)
   [9]      status         **Patch 57 / 70:** 0 = OK, 1 = no module, 2 = bad range/size, 3 = read/hash fail
                           *(Old Patch 42 note saying "3 = OK" is OBSOLETE — sending 3 in Patch 57+ triggers code 15 kick!)*
   [10:12]  0x0000
@@ -108,9 +109,9 @@ Computed via `EnumWindows` callback (`0x8EDE0` Patch 42, `0xE40D0` Patch 70):
 
 ---
 
-## 5. `0x0C5B` LiveProof VM → `RSLP` (116 B) (Patch 57 & 70)
+## 5. `0x0C5B` LiveProof VM → `RSLP` (116 B) (Patch 57+)
 
-`0x0C5B` delivers an encrypted bytecode program (1–512 bytes) that runs inside an 8-register VM in `rog_shield.dll` (`0x944C0` Patch 57, `0xE4880` Patch 70; worker `0xE5940`, 15,000 ms timeout).
+`0x0C5B` delivers an encrypted bytecode program (1–512 bytes) that runs inside an 8-register VM in `rog_shield.dll` (`0x944C0` Patch 57, `0xE4880` Patch 70, `0x0EC880` Patch 86; worker `0xE5940` / `0x0ED940`, 15,000 ms timeout).
 
 ### 5.1 Wire Format
 ```text
@@ -131,7 +132,7 @@ Computed via `EnumWindows` callback (`0x8EDE0` Patch 42, `0xE40D0` Patch 70):
               b"RS-LP-S" || client_pub(32) || server_pub(32)
               || LE32(question_dword) || header16(16))
    ```
-   > **Patch 70 Correction:** The dword in `seed` is the server-supplied `question_dword` (live slot ID), **not** the client frame counter! The frame counter (`0x1097B91C` Patch 70 / `0x108A8DC4` Patch 57) is only exposed as a VM host value (`HOST sel=1`) and frame delta in `RSLP`.
+   > **Patch 70+ Correction:** The dword in `seed` is the server-supplied `question_dword` (live slot ID), **not** the client frame counter! The frame counter (`0x108A8DC4` Patch 57 / `0x1097B91C` Patch 70 / `0x1098BE6C` Patch 86) is only exposed as a VM host value (`HOST sel=1`) and frame delta in `RSLP`.
 
 2. **Opcode Permutation Table (Fisher-Yates):**
    ```text
@@ -163,7 +164,7 @@ Computed via `EnumWindows` callback (`0x8EDE0` Patch 42, `0xE40D0` Patch 70):
 | 20 | `HASHMEM` | `reg, imm32, len<=32` | Read NUL-terminated bytes, hash `(actual_len, bytes)` |
 | 21 | `HASHRANGE` | `reg, imm32, u16 len 1..4096` | Transcript `\|\|= SHA256(mem[addr : addr+len])` |
 | 22 | `WALK` | `dst, base, u16, u16, u8` | Linked-structure walk *(not yet exercised in selftest)* |
-| 23 | `HOST` | `reg, sel (0..2)` | `0` = `GetTickCount`, `1` = frame counter (`0x1097B91C`), `2` = renderer flags |
+| 23 | `HOST` | `reg, sel (0..2)` | `0` = `GetTickCount`, `1` = frame counter (`0x1097B91C` P70 / `0x1098BE6C` P86), `2` = renderer flags |
 | 24 | `SETOUT` | `sel (0..3), reg` | `out_words[sel] = reg` |
 | 25–26 | `JNZ / DJNZ` | `reg, rel16` | Conditional branch (decrement + branch for `DJNZ`) |
 | 27–28 | `NOP / SKIP4` | — | No-op / skip 4 bytes |
@@ -190,9 +191,10 @@ Computed via `EnumWindows` callback (`0x8EDE0` Patch 42, `0xE40D0` Patch 70):
 - **Why this blocks headless clients (Live-Only Boundary):**
   Even though key, seed, VM, and `RSLP` builder are 100% solved (`tools/python/liveproof_vm.py` + `tools/python/rslp_build.py`), three inputs only exist inside a live rendered game process:
   1. **Live module/heap memory** (`0x0C5A` `RSMC` + `0x0C5B` `LD*`/`HASHMEM`/`HASHRANGE`/`WALK`).
-  2. **Render frame counter** (`0x1097B91C` in Patch 70, `lock inc` at `0xB98E4`, `0xB9974`, `0xBA439` → `HOST sel=1` + `RSLP[0x3C:0x40]` delta).
+  2. **Render frame counter** (`0x1097B91C` Patch 70 / `0x1098BE6C` Patch 86, `lock inc` at `0xB98E4`/`0xB9974`/`0xBA439` [P70] and `0xC1964`/`0xC19F4`/`0xC24B9` [P86] → `HOST sel=1` + `RSLP[0x3C:0x40]` delta).
   3. **Renderer/window flags** (`EnumWindows` callback `0xE40D0` + `d3d9`/`ddraw` → `RSMC[76:80]` + `HOST sel=2`).
   - **Warning:** Reading the protected game process from an external tool (`PROCESS_VM_READ`) is detected — observed terminating the game within **8–10 seconds**.
+- **Live observation (2026-12-01):** a 187 B `0x0C5B` frame arrived on the map connection during the live session; the relay captured it (full hex in `liveproof.log`) but did not answer, and the session was closed shortly after the capture with no kick observed.
 
 - **Patch 70 `RSMC[9]` Status Assembly Proof (`0xE4270..0xE4284`):**
   ```asm
@@ -218,4 +220,4 @@ Computed via `EnumWindows` callback (`0x8EDE0` Patch 42, `0xE40D0` Patch 70):
 | **14** | `no memcheck answer in time -- log only` | Log |
 | **15** | `memory check failed: the client's code in memory differs from this build -- disconnected` | **Kick (Patch 57+)** |
 | **16** | `hardware-id frame not made by rog_shield.dll` | Kick |
-| **17** | `unit-position: 5 questions in a row and none ever answered ... (headless client)` | Kick |
+| **17** | `unit-position: 5 questions in a row and none ever answered ... (headless client)` | Kick — observed 2026-11-19 when `0x0C58` was ignored; fixed by answering `status=2` |
