@@ -28,9 +28,8 @@ Private, never committed: `hwid.txt` (real or synthetic). Generate it with
 1. Copy `eoPlayGuard/` to `<openkore>/plugins/eoPlayGuard/`.
 2. Copy `recvpackets_eo.txt` to `<openkore>/tables/kRO/recvpackets_eo.txt`.
 3. Append `eoPlayGuard/servers-entry.txt` to `<openkore>/tables/servers.txt`.
-4. Add `eoPlayGuard` to `loadPlugins_list` in `<openkore>/control/sys.txt`
-   (stock config is `loadPlugins 2`).
-5. Add `debugPacket_exclude 0BF6` in `<openkore>/control/config.txt`.
+4. Create `<openkore>/profiles/eternal-origin/sys.txt` with `loadPlugins 2` and `loadPlugins_list macro,breakTime,raiseStat,raiseSkill,map,reconnect,eventMacro,item_weight_recorder,xconf,OTP,LatamChecksum,AdventureAgency,LATAMTranslate,eoPlayGuard` (**exclude `profiles`** when launching with `--control`).
+5. Create `<openkore>/profiles/eternal-origin/config.txt` with `debugPacket_exclude 0BF6` (and `master Eternal Origin (20250716)`, `server 0`, `XKore 0`).
 6. Create `<openkore>/plugins/eoPlayGuard/hwid.txt`:
    ```powershell
    python tools\python\make_spoof_hwid.py --write hwid.txt `
@@ -47,12 +46,14 @@ Private, never committed: `hwid.txt` (real or synthetic). Generate it with
    ```
 8. Ensure Python 3 is in PATH (or set `oob_python` to the full path).
 
-Or run:
+Or run (pass `-Profile eternal-origin` for multi-server `profiles/` layout; omit `-Profile` for a single-server checkout):
 
 ```powershell
 powershell -File servers\eternal-origin\tools\openkore\install.ps1 `
   -OpenKore C:\path\to\openkore `
-  -Dll C:\path\to\Eternal-Origin\PlayGuard.dll
+  -Dll C:\path\to\Eternal-Origin\PlayGuard.dll `
+  -Profile eternal-origin `
+  -SpoofHwid
 ```
 
 ---

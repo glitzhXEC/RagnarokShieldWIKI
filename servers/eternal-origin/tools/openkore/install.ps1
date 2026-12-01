@@ -1,16 +1,21 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
   Install the Eternal-Origin eoPlayGuard package into a clean OpenKore.
 
   The game must not be running. Existing files are backed up as *.bak-eo.
 
   Usage:
+    # Multi-server profile install (recommended):
+    powershell -File install.ps1 -OpenKore C:\path\to\openkore `
+      -Dll C:\path\to\Eternal-Origin\PlayGuard.dll -Profile eternal-origin -SpoofHwid
+    # Single-server install (edits global control\sys.txt and control\config.txt):
     powershell -File install.ps1 -OpenKore C:\path\to\openkore `
       -Dll C:\path\to\Eternal-Origin\PlayGuard.dll -SpoofHwid
 #>
 param(
     [Parameter(Mandatory = $true)][string]$OpenKore,
     [string]$Dll = '',
+    [string]$Profile = '',
     [switch]$SpoofHwid
 )
 
@@ -49,41 +54,53 @@ if (!(Select-String -Path $servers -Pattern '^\[Eternal Origin \(20250716\)\]' -
     Write-Host 'added [Eternal Origin (20250716)] to tables\servers.txt'
 }
 
-$sys = Join-Path $OpenKore 'control\sys.txt'
-Backup $sys
-$sysText = Get-Content $sys -Raw
-if ($sysText -notmatch '(?m)^loadPlugins_list\b.*\beoPlayGuard\b') {
-    if ($sysText -match '(?m)^loadPlugins_list\s*(.*)$') {
-        $sysText = [regex]::Replace($sysText, '(?m)^loadPlugins_list\s*(.*)$', {
-            param($m)
-            $list = $m.Groups[1].Value.Trim()
-            if ($list.Length -eq 0) { 'loadPlugins_list eoPlayGuard' }
-            else { 'loadPlugins_list ' + $list + ',eoPlayGuard' }
-        })
-        Set-Content -Path $sys -Value $sysText -NoNewline
-        Write-Host 'added eoPlayGuard to loadPlugins_list'
-    } else {
-        Add-Content -Path $sys -Value "loadPlugins_list eoPlayGuard"
-        Write-Host 'appended loadPlugins_list eoPlayGuard'
+function Ensure-CsvItem($path, $key, $item) {
+    Backup $path
+    $txt = Get-Content $path -Raw
+    if ($txt -notmatch "(?m)^$key\b.*\b$([regex]::Escape($item))\b") {
+        if ($txt -match "(?m)^$key\s*(.*)$") {
+            $txt = [regex]::Replace($txt, "(?m)^$key\s*(.*)$", {
+                param($m)
+                $list = $m.Groups[1].Value.Trim()
+                if ($list.Length -eq 0) { "$key $item" }
+                else { "$key $list,$item" }
+            })
+            Set-Content -Path $path -Value $txt -NoNewline
+        } else {
+            Add-Content -Path $path -Value "$key $item"
+        }
+        Write-Host "added $item to $key in $path"
     }
 }
 
-$cfg = Join-Path $OpenKore 'control\config.txt'
-Backup $cfg
-$cfgText = Get-Content $cfg -Raw
-if ($cfgText -notmatch '(?m)^debugPacket_exclude\b.*\b0BF6\b') {
-    if ($cfgText -match '(?m)^debugPacket_exclude\s*(.*)$') {
-        $cfgText = [regex]::Replace($cfgText, '(?m)^debugPacket_exclude\s*(.*)$', {
-            param($m)
-            $list = $m.Groups[1].Value.Trim()
-            if ($list.Length -eq 0) { 'debugPacket_exclude 0BF6' }
-            else { 'debugPacket_exclude ' + $list + ',0BF6' }
-        })
-        Set-Content -Path $cfg -Value $cfgText -NoNewline
+if ($Profile -ne '') {
+    $profDir = Join-Path $OpenKore "profiles\$Profile"
+    New-Item -ItemType Directory -Force $profDir, (Join-Path $profDir 'logs') | Out-Null
+    $sys = Join-Path $profDir 'sys.txt'
+    if (!(Test-Path $sys)) {
+        Set-Content -Path $sys -Value "loadPlugins 2`r`nloadPlugins_list macro,breakTime,raiseStat,raiseSkill,map,reconnect,eventMacro,item_weight_recorder,xconf,OTP,LatamChecksum,AdventureAgency,LATAMTranslate,eoPlayGuard`r`n" -NoNewline
+        Write-Host "created $sys (stock utilities + eoPlayGuard, without profiles plugin)"
     } else {
-        Add-Content -Path $cfg -Value "debugPacket_exclude 0BF6"
+        Ensure-CsvItem $sys 'loadPlugins_list' 'eoPlayGuard'
+        if ((Get-Content $sys -Raw) -match '(?m)^loadPlugins_list\b.*\bprofiles\b') {
+            Write-Warning "$sys still contains 'profiles' in loadPlugins_list - remove it before launching with --control"
+        }
+        if ((Get-Content $sys -Raw) -notmatch '(?m)^loadPlugins_list\b.*\breconnect\b') {
+            Write-Warning "$sys has no 'reconnect'; add it or use the full stock list from guides/openkore/01-multi-server-profiles.md"
+        }
     }
-    Write-Host 'added 0BF6 to debugPacket_exclude'
+    $cfg = Join-Path $profDir 'config.txt'
+    if (!(Test-Path $cfg)) {
+        Set-Content -Path $cfg -Value "master Eternal Origin (20250716)`r`nserver 0`r`nXKore 0`r`nportalCompile 1`r`ndebugPacket_exclude 0BF6`r`n# Mode A (default, full login): add 'char 0' and a real loginPinCode.`r`n# Mode B (opt-in hold): leave 'char' empty; add 'pauseCharLogin 86400' only when explicitly holding (see guide 5A).`r`n" -NoNewline
+        Write-Host "created $cfg"
+    } else {
+        Ensure-CsvItem $cfg 'debugPacket_exclude' '0BF6'
+    }
+} else {
+    $sys = Join-Path $OpenKore 'control\sys.txt'
+    Ensure-CsvItem $sys 'loadPlugins_list' 'eoPlayGuard'
+    $cfg = Join-Path $OpenKore 'control\config.txt'
+    Ensure-CsvItem $cfg 'debugPacket_exclude' '0BF6'
 }
 
 $hwidDst = Join-Path $pluginDst 'hwid.txt'
@@ -100,7 +117,15 @@ if ($SpoofHwid) {
 
 Write-Host ''
 Write-Host 'installed. Next:'
+Write-Host "  hold at character selection is opt-in: set 'pauseCharLogin 86400' only when you explicitly want to stop at the character list; otherwise the default flow enters the map."
 Write-Host "  1. ensure Python is in PATH (or set oob_python in plugins\eoPlayGuard\config.txt)"
-Write-Host "  2. start $OpenKore\start.exe"
-Write-Host "  3. choose [Eternal Origin (20250716)]"
-Write-Host "  4. check plugins\eoPlayGuard\packets.log and oob.log"
+if ($Profile -ne '') {
+    Write-Host "  2. launch profile:"
+    Write-Host "     cd $OpenKore"
+    Write-Host "     .\start.exe --control=`"profiles\$Profile;control`" --sys=profiles\$Profile\sys.txt --logs=profiles\$Profile\logs"
+    Write-Host "  3. check plugins\eoPlayGuard\packets.log and oob.log"
+} else {
+    Write-Host "  2. start $OpenKore\start.exe"
+    Write-Host "  3. choose [Eternal Origin (20250716)]"
+    Write-Host "  4. check plugins\eoPlayGuard\packets.log and oob.log"
+}

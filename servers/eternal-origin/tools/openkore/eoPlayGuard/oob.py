@@ -127,6 +127,27 @@ def ws_connect(host: str, port: int, path: str, timeout: float = 10.0):
     return s, rest
 
 
+def _send_all(sock: socket.socket, data: bytes, timeout: float = 5.0) -> None:
+    """Send all bytes on a non-blocking socket using select()."""
+    view = memoryview(data)
+    sent = 0
+    deadline = time.time() + timeout
+    while sent < len(data):
+        rem = deadline - time.time()
+        if rem <= 0:
+            raise TimeoutError('socket send timeout')
+        _, w, _ = select.select([], [sock], [], rem)
+        if not w:
+            raise TimeoutError('socket send timeout')
+        try:
+            n = sock.send(view[sent:])
+        except BlockingIOError:
+            continue
+        if n == 0:
+            raise OSError('socket closed during send')
+        sent += n
+
+
 def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None:
     buf = bytearray(initial)
     deadline = time.time() + minutes * 60
@@ -136,7 +157,7 @@ def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None
         if not r:
             if time.time() - last_ping > 30:
                 try:
-                    sock.sendall(_ws_frame(0x9, b'eo'))
+                    _send_all(sock, _ws_frame(0x9, b'eo'))
                 except OSError:
                     break
                 last_ping = time.time()
@@ -167,6 +188,9 @@ def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None
                     break
                 n = struct.unpack('>Q', bytes(buf[2:10]))[0]
                 off = 10
+            if n > 16 * 1024 * 1024:
+                log(f'monitor: oversized frame ({n} B), closing')
+                return
             if masked:
                 if len(buf) < off + 4:
                     break
@@ -181,7 +205,7 @@ def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None
 
             if opcode == 0x9:  # ping
                 try:
-                    sock.sendall(_ws_frame(0xA, payload))
+                    _send_all(sock, _ws_frame(0xA, payload))
                 except OSError:
                     return
             elif opcode == 0x8:  # close

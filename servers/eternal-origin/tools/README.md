@@ -1,8 +1,8 @@
 # Curated Real Tools - Eternal-Origin (`eternal-origin`)
 
-> Clean, real tools verified against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin`
-> (Patch 23) and the live OpenKore run (2026-11-27). No credentials, no real
-> HWID values, no compiled binaries.
+> Clean, real tools verified against live `Eternal-Origin` (local Patch 25 /
+> remote **Patch 26**) and the live OpenKore run (2026-11-27). No credentials,
+> no real HWID values stored in the wiki, no compiled binaries.
 
 ---
 
@@ -10,11 +10,11 @@
 
 | Script | Purpose | Example Command |
 |---|---|---|
-| [`python/grf_table.py`](python/grf_table.py) | Parses GRF v2 file tables and extracts plain zlib entries (`ro-patch.grf`, `ro-main.grf`, `data.grf`, `ro-style.grf`) | `python python\grf_table.py --find bind_ip` |
+| [`python/grf_table.py`](python/grf_table.py) | Parses GRF v2 file tables (all GRFs) and extracts plain zlib entries (`ro-patch.grf`, `ro-main.grf`; `data.grf` / `ro-style.grf` contents are PRGA-encrypted) | `python python\grf_table.py --grf <CLIENT_DIR>\ro-patch.grf --find bind_ip` *(or set `EO_GAME_DIR`)* |
 | [`python/grf_ks_extract.py`](python/grf_ks_extract.py) | Known-plaintext PRGA keystream extraction (`dec % 256 == 79`) for `data.grf` case study | `python python\grf_ks_extract.py --help` |
 | [`python/eo_grfhash.py`](python/eo_grfhash.py) | Computes the `0x5564 -> 0x5567` 138-byte GRF hash reply (`XXH3-128` + SHA-256 + HMAC-SHA256, live selftest) | `python python\eo_grfhash.py --selftest` |
-| [`python/eo_hwid.py`](python/eo_hwid.py) | Real HWID from volume/MAC/MachineGuid/NOSMBIOS/CPUID; `--write` for `hwid.txt`; `--selftest` for the mock vector | `python python\eo_hwid.py --write <openkore>\plugins\eoPlayGuard\hwid.txt` |
-| [`python/make_spoof_hwid.py`](python/make_spoof_hwid.py) | Generates a synthetic 64-hex HWID and optionally syncs OpenKore | `python python\make_spoof_hwid.py --write spoof_hwid.txt --sync-openkore <openkore>\plugins\eoPlayGuard\hwid.txt` |
+| [`python/eo_hwid.py`](python/eo_hwid.py) | Real HWID (**64 uppercase hex `^[0-9A-F]{64}$`**) from volume/MAC/MachineGuid/NOSMBIOS/CPUID; `--write` for `hwid.txt`; `--selftest` for the mock vector | `python python\eo_hwid.py --write <openkore>\plugins\eoPlayGuard\hwid.txt` |
+| [`python/make_spoof_hwid.py`](python/make_spoof_hwid.py) | Generates a synthetic **64 uppercase hex (`^[0-9A-F]{64}$`)** HWID and optionally syncs OpenKore (never hand-write lowercase placeholders) | `python python\make_spoof_hwid.py --write spoof_hwid.txt --sync-openkore <openkore>\plugins\eoPlayGuard\hwid.txt` |
 | [`python/make_block1.py`](python/make_block1.py) | Writes precomputed `block1 = SHA256(PlayGuard.dll).upper()` | `python python\make_block1.py --dll <Eternal-Origin>\PlayGuard.dll --write <openkore>\plugins\eoPlayGuard\block1.txt` |
 | [`python/compare_packets.py`](python/compare_packets.py) | Compares `plugins/eoPlayGuard/packets.log` with the official login/char/map sequence | `python python\compare_packets.py <openkore>\plugins\eoPlayGuard\packets.log` |
 

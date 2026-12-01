@@ -72,7 +72,17 @@ my %eo = (
 );
 my $orig_0283;
 
+sub _u32_id {
+	my $v = shift;
+	return 0 unless defined $v;
+	return unpack('V', $v) if length($v) == 4;
+	return ($v =~ /^\d+$/) ? int($v) : 0;
+}
+
 sub Unload {
+	restore_0283();
+	$eo{oob_assist_started} = 0;
+	$eo{oob_monitor_started} = 0;
 	Plugins::delHooks($hooks);
 }
 
@@ -110,6 +120,9 @@ sub load_cfg {
 	if (!$eo{hwid} && $eo{hwid_file} && -f $eo{hwid_file}) {
 		$eo{hwid} = read_trim($eo{hwid_file});
 	}
+	# Server requires uppercase 64-hex HWID (lowercase causes silent timeout before 0x0AC4).
+	$eo{hwid} = uc($eo{hwid}) if defined $eo{hwid};
+	$eo{grf_a} = lc($eo{grf_a}) if defined $eo{grf_a};
 	# Prefer a precomputed SHA256(PlayGuard.dll): the bundled pure-Perl
 	# Digest::SHA is too slow for a multi-MB DLL at startup.
 	if (!$eo{block1} && $eo{block1_file} && -f $eo{block1_file}) {
@@ -118,6 +131,7 @@ sub load_cfg {
 	if (!$eo{block1} && $eo{playguard_dll} && -f $eo{playguard_dll}) {
 		$eo{block1} = uc(sha256_hex(read_file($eo{playguard_dll})));
 	}
+	$eo{block1} = uc($eo{block1}) if defined $eo{block1};
 }
 
 sub on_start {
@@ -143,8 +157,19 @@ sub on_start {
 	$eo{map_login_sent} = 0;
 	$eo{sent_5561} = 0;
 
-	my $ok = (length($eo{identity}) == 64 && length($eo{grf_a}) == 64
-		&& length($eo{hwid}) == 64 && length($eo{block1}) == 64) ? 'ready' : 'INCOMPLETE';
+	my $hwid_ok   = (defined $eo{hwid}   && $eo{hwid}   =~ /^[0-9A-F]{64}$/);
+	my $block1_ok = (defined $eo{block1} && $eo{block1} =~ /^[0-9A-F]{64}$/);
+	my $grf_ok    = (defined $eo{grf_a}  && $eo{grf_a}  =~ /^[0-9a-f]{64}$/);
+	my $id_ok     = (defined $eo{identity} && length($eo{identity}) == 64);
+
+	warning "[eoPlayGuard] INVALID hwid (must be 64 uppercase hex ^[0-9A-F]{64}\$; generate with make_spoof_hwid.py or eo_hwid.py)\n"
+		unless $hwid_ok;
+	warning "[eoPlayGuard] INVALID block1 (must be 64 uppercase hex; generate with make_block1.py)\n"
+		unless $block1_ok;
+	warning "[eoPlayGuard] INVALID grf_a (must be 64 lowercase hex; generate with eo_grfhash.py)\n"
+		unless $grf_ok;
+
+	my $ok = ($id_ok && $grf_ok && $hwid_ok && $block1_ok) ? 'ready' : 'INCOMPLETE';
 	message "[eoPlayGuard] $ok (identity=" . length($eo{identity}) .
 		" grf_a=" . length($eo{grf_a}) .
 		" hwid=" . length($eo{hwid}) .
@@ -155,7 +180,11 @@ sub restore_0283 {
 	$rpackets{'0283'} = $orig_0283 ? { %{$orig_0283} } : { length => 6 };
 }
 
-sub on_login_connect { restore_0283(); }
+sub on_login_connect {
+	restore_0283();
+	$eo{oob_assist_started} = 0;
+	$eo{oob_monitor_started} = 0;
+}
 
 sub start_oob {
 	my $mode = shift || 'assist';
@@ -170,7 +199,7 @@ sub start_oob {
 		($eo{oob_python} || 'python'),
 		($eo{oob_script} || 'plugins/eoPlayGuard/oob.py'),
 		'--user', $config{username},
-		'--aid', ($accountID || 0),
+		'--aid', _u32_id($accountID),
 		'--world', ($eo{world_name} || 'Eternal Origin Era'),
 		'--monitor-host', ($eo{monitor_host} || '168.222.60.37'),
 		'--monitor-port', ($eo{monitor_port} || 8080),
@@ -350,9 +379,9 @@ sub eo_send_map_frames {
 	if (defined $eo{session_id} && $eo{session_id} =~ /^0x[0-9a-f]+$/i) {
 		$sid = hex($eo{session_id});
 	} elsif (($eo{session_id_source} || 'random') eq 'char') {
-		$sid = $charID || 0;
+		$sid = _u32_id($charID);
 	} elsif (($eo{session_id_source} || 'random') eq 'account') {
-		$sid = $accountID || 0;
+		$sid = _u32_id($accountID);
 	} else {
 		# The official client sends a value that matches no login/char ID,
 		# so it is client-generated.  Only consistency between 0x5561 and

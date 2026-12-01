@@ -1,6 +1,6 @@
 # Eternal-Origin — GRF Case Study & PlayGuard GRF Hash Challenge
 
-> **Status:** Verified directly against live `C:\Users\glitz\OneDrive\Desktop\Eternal-Origin` on **2026-11-26**.
+> **Status:** `PROVEN (Binary / Offline)` — Verified directly against live `Eternal-Origin` client files (initial audit **2026-11-26**; re-verified through **Patch 26 `0x1A`** on **2026-12-01**).
 > **Why This Case Matters:** Unlike `RoRe` and `Rune Classic` (which ship their GRF Editor S-box in an unpacked `cps.dll`), Eternal-Origin embeds its GRF Editor PRGA decryptor inside a **WinLicense/Themida-packed `Rag.exe`**. This page documents what **is** readable statically, where the **static boundary** sits, and how to reproduce the **PlayGuard `0x5564 → 0x5567` GRF hash challenge** offline without needing to decrypt `data.grf`.
 
 ---
@@ -19,7 +19,8 @@
 |---|---|---:|---:|---|---|---|
 | `ro-patch.grf` | **v2** (`0x200`) | `46,316,160 B` | **1,452** | `78 01` | None | **Readable (Plain zlib)** — contains plaintext `data\bind_ip.xml` (`168.222.60.40:6900`) |
 | `ro-main.grf` | **v2** (`0x200`) | `291,509,106 B` | **28,294** | `78 01` | None | **Readable (Plain zlib)** |
-| `ro-costume.grf` / `ro-exclusive.grf` / `ro-map.grf` | **v2** (`0x200`) | `62 B` | **0** | — | None | Empty 62-byte stub GRFs |
+| `ro-costume.grf` / `ro-exclusive.grf` | **v2** (`0x200`) | `62 B` | **0** | — | None | Empty 62-byte stub GRFs |
+| `ro-map.grf` | **v2** (`0x200`) | `853,403 B` | **4** | `78 01` | None | Updated at Patch 23 (was 62 B stub at Patch 21; unchanged through Patch 26) |
 | `data.grf` | **v2** (`0x200`) | `4,095,619,254 B` | **222,554** *(223,073 records incl. folders)* | `0f ec` | **`0x25F7D264`** | **Table readable; content BLOCKED** (GRF Editor PRGA) |
 | `ro-style.grf` | **v2** (`0x200`) | `260,183,795 B` | **426,571** | `0f 71` | **`0x25F7D264`** | **Table readable; content BLOCKED** (same PRGA key as `data.grf`) |
 | `map_cache.grf` | **PE32 (`MZ`)** | `1,339,392 B` | — | `4d 5a` | — | **NOT a GRF!** Disguised PE32 DLL (`Maya-Sv-DLL Hwban-V3`, export `_DllMain@12`) |
@@ -50,7 +51,7 @@ Both `data.grf` and `ro-style.grf` carry `__encryption.info` (`zlib` → 4-byte 
 - `bind.dll` (`183,296 B`) is plain zlib (`compress`/`compress2`/`uncompress`) with no GRF key.
 - `keyhunt` / `keyhunt2` (verbatim, `*17`, `*47`) across every shipped binary (`Rag.exe`, `PlayGuard.dll`, `map_cache.grf`, `patcher.dll`, `bind.dll`, SDK DLLs) found **0 matches** for CRC `0x25F7D264`.
 - The public 4.1 GB RAR ships the exact same `Rag.exe` (`CRC32 = 0xE9A32C51`) and no `cps.dll` / `.grfkey`.
-- The Thor Patcher (`http://file1.serveftp.net/eternal/`, 21 plaintext `.thor` patches) never ships a GRF key.
+- The Thor Patcher (`http://file1.serveftp.net/eternal/`, 26 plaintext `.thor` patches as of 2026-12-01) never ships a GRF key.
 - A CRC-only hit at `Rag.exe` offset `0x200930` (`seed = 0xA068006A`, `mul = 17`) has only 133 unique bytes (not a 0..255 permutation) — confirmed CRC32 collision, not the key.
 
 ---
@@ -87,11 +88,11 @@ Because GRF Editor PRGA initializes **`i0 = size_decompressed & 0xFF`**, **`j0 =
 ```python
 import zlib
 from pathlib import Path
-rd = Path(r"C:\Users\glitz\OneDrive\Desktop\Eternal-Origin\rag.dat").read_bytes()
+rd = Path(r"<CLIENT_DIR>\rag.dat").read_bytes()
 print(zlib.decompress(rd[10:], 15))
-# -> b'\n\x00\x03Sys\x03\x00\x08patch_id\x00\x00\x00\x15\x00\x00'  (patch_id = 0x15 = 21)
+# -> b'\n\x00\x03Sys\x03\x00\x08patch_id\x00\x00\x00\x19\x00\x00'  (patch_id = 0x19 = 25 local; remote head 0x1A = 26)
 ```
-It is purely the Thor Patcher status file (matching the 21 patches in `plist.txt`), **not** a login token.
+It is purely the Thor Patcher status file (matching the patch count in `plist.txt`), **not** a login token.
 
 ---
 
@@ -110,11 +111,11 @@ Even though `data.grf` is encrypted, **PlayGuard's in-band GRF integrity check (
 1. Hash these **9 files** in exact order (table `PlayGuard!0x7074E620`):
    `data.grf`, `ro-costume.grf`, `ro-exclusive.grf`, `ro-main.grf`, `ro-map.grf`, `ro-patch.grf`, `ro-style.grf`, `System\itemInfo_true.lub`, `System\Monster_Size_Effect_new.lub`
 2. For each file, compute **`v_i = int.from_bytes(xxh3_128(file).digest()[:8], "big")`** (`PlayGuard!0x705A9FD0`).
-3. **`A = sha256("".join(str(v_i) for v_i in values)).hexdigest()`** (`dc3fc602…83af` on this install).
+3. **`A = sha256("".join(str(v_i) for v_i in values)).hexdigest()`** (`3a3135c1d5989f10685357d7422f515e6fbeda33cdc7d84c01eafc58319b9548` on **Patch 26**; was `2df4e0d4…f703` on Patch 25, `5928eefa…d1b` on Patch 23, `dc3fc602…83af` on Patch 21).
 4. **`B = sha256(hmac_sha256(identity, str(C) + A)).hexdigest()`** where `identity` is the 64-byte string decoded by `PlayGuard!0x70536F50` (`x85OQnUg…ZS5PDR6`, embedded in [`../tools/python/eo_grfhash.py`](../tools/python/eo_grfhash.py)).
 
 ### Reproduce Offline
 ```powershell
 python servers\eternal-origin\tools\python\eo_grfhash.py --selftest
-python servers\eternal-origin\tools\python\eo_grfhash.py --target "C:\Users\glitz\OneDrive\Desktop\Eternal-Origin" --request 6455100026040a33d1ff51f84112076b
+python servers\eternal-origin\tools\python\eo_grfhash.py --target "<CLIENT_DIR>" --request 6455100026040a33d1ff51f84112076b
 ```

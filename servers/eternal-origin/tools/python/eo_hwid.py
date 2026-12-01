@@ -97,10 +97,16 @@ IP_ADAPTER_INFO._fields_ = [
 # ------------------------------------------------------------------------- cpuid
 def cpuid(leaf: int) -> tuple[int, int, int, int]:
     """Run CPUID leaf and return (eax, ebx, ecx, edx)."""
+    if struct.calcsize("P") != 8:
+        raise RuntimeError("cpuid() shellcode requires 64-bit Python")
     k32.VirtualAlloc.restype = ctypes.c_void_p
     base = k32.VirtualAlloc(None, 0x1000, 0x3000, 0x40)  # COMMIT|RESERVE, RWX
     out = k32.VirtualAlloc(None, 0x1000, 0x3000, 0x40)
     if not base or not out:
+        if base:
+            k32.VirtualFree(ctypes.c_void_p(base), 0, 0x8000)
+        if out:
+            k32.VirtualFree(ctypes.c_void_p(out), 0, 0x8000)
         raise RuntimeError("VirtualAlloc failed")
     base, out = int(base), int(out)
     code = (
@@ -224,7 +230,7 @@ def smbios_serial() -> str:
     if len(d) < 4:
         return "NOSMBIOS"
     t, slen = d[0], d[1]
-    if slen < 4 or slen > len(d):
+    if slen < 4 or slen >= len(d):
         return "NOSMBIOS"
     if t != 1 or slen <= 7:
         return "NOSMBIOS"

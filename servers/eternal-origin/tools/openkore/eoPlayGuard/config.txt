@@ -1,5 +1,5 @@
 # eoPlayGuard config - Eternal-Origin (PACKETVER 20250716)
-# No secrets are stored here. hwid.txt is private; block1.txt is included.
+# No secrets are stored here. Generate hwid.txt and block1.txt locally (both gitignored).
 
 enabled = 1
 
@@ -11,8 +11,8 @@ debug_packets = 1
 identity = x85OQnUg2MCaykZNUxbhkVtZWx3ClhQ3zhA6nO8Rmj1pAFDdAAKcmrn2qZS5PDR6
 
 # A = SHA256 of the nine xxh3 values (tools/python/eo_grfhash.py).
-# Regenerate after a GRF/LUB patch; current Patch 25 value (was Patch 23: 5928eefa...ed1b):
-grf_a = 2df4e0d4c8ef55d94ea5c9283785bb15b7436c09c83e6330903b0debead1f703
+# Regenerate after a GRF/LUB patch; current Patch 26 value (was Patch 25: 2df4e0d4...f703):
+grf_a = 3a3135c1d5989f10685357d7422f515e6fbeda33cdc7d84c01eafc58319b9548
 
 # Private file (do not commit): real or synthetic 64-char HWID.
 hwid_file = plugins/eoPlayGuard/hwid.txt
@@ -23,7 +23,7 @@ hwid_file = plugins/eoPlayGuard/hwid.txt
 block1_file = plugins/eoPlayGuard/block1.txt
 # playguard_dll = C:\path\to\Eternal-Origin\PlayGuard.dll
 
-# session_id for 0x5561 +0x08 / 0x5568 +0x04: random (default), account, char,
+# session_id for 0x5561 +0x08 / 0x5568 +0x08: random (default), account, char,
 # or a literal 0x...  The official value matches no login ID; only consistency
 # between the two frames matters.
 session_id_source = random

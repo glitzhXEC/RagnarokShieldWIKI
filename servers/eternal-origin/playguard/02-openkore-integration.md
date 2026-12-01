@@ -49,27 +49,43 @@ client**, not for OpenKore.
    `<openkore>/tables/kRO/recvpackets_eo.txt`.
 3. Append [`servers-entry.txt`](../tools/openkore/eoPlayGuard/servers-entry.txt)
    to `<openkore>/tables/servers.txt`.
-4. Add `eoPlayGuard` to `loadPlugins_list` in `<openkore>/control/sys.txt`
-   (stock config is `loadPlugins 2`, so an unlisted plugin never loads).
-5. Add `debugPacket_exclude 0BF6` to `<openkore>/control/config.txt`
-   (suppresses the known no-handler warning).
-6. Create `<openkore>/plugins/eoPlayGuard/hwid.txt` - a 64-char HWID:
-   - synthetic: `python tools/python/make_spoof_hwid.py --write hwid.txt
-     --sync-openkore <openkore>/plugins/eoPlayGuard/hwid.txt`
-   - real machine: `python tools/python/eo_hwid.py --write
-     <openkore>/plugins/eoPlayGuard/hwid.txt`
-7. Keep `block1.txt` from the package. Regenerate after a
+4. Create `<openkore>/profiles/eternal-origin/sys.txt` with `loadPlugins 2` and the full stock-utility `loadPlugins_list` plus `eoPlayGuard` (**exclude `profiles`**) — copy the exact block in §3.
+5. Create `<openkore>/profiles/eternal-origin/config.txt` with `debugPacket_exclude 0BF6` (suppresses the known no-handler warning).
+6. Create `<openkore>/plugins/eoPlayGuard/hwid.txt` — **MUST be 64 uppercase hex (`^[0-9A-F]{64}$`)**. **Never hand-write lowercase placeholders** (PlayGuard validates uppercase hex; sending lowercase causes a silent `Timeout on Account Server` after `S 5560` with no `0x0AC4` reply; `eoPlayGuard.pl` now normalizes with `uc()` and validates format on startup):
+   - synthetic: `python servers/eternal-origin/tools/python/make_spoof_hwid.py --write hwid.txt --sync-openkore <openkore>/plugins/eoPlayGuard/hwid.txt`
+   - real machine: `python servers/eternal-origin/tools/python/eo_hwid.py --write <openkore>/plugins/eoPlayGuard/hwid.txt`
+7. Keep `block1.txt` from the package (`PlayGuard.dll` unchanged through Patch 26). Regenerate after a
    `PlayGuard.dll` patch:
-   `python tools/python/make_block1.py --dll <Eternal-Origin>/PlayGuard.dll
+   `python servers/eternal-origin/tools/python/make_block1.py --dll <Eternal-Origin>/PlayGuard.dll
    --write <openkore>/plugins/eoPlayGuard/block1.txt`.
-8. Ensure Python 3 is in PATH for `oob.py`, or set `oob_python` to a full path.
+8. Keep `grf_a` in [`eoPlayGuard/config.txt`](../tools/openkore/eoPlayGuard/config.txt)
+   synced with the latest patch (currently **Patch 26**:
+   `3a3135c1d5989f10685357d7422f515e6fbeda33cdc7d84c01eafc58319b9548`). Regenerate
+   after any GRF or `System\itemInfo_true.lub` patch via
+   `python servers/eternal-origin/tools/python/eo_grfhash.py --target <Eternal-Origin> --time 1`.
+9. Ensure Python 3 is in PATH for `oob.py`, or set `oob_python` to a full path.
+10. **Shared OpenKore install (multi-server):** When sharing one `openkore` checkout across multiple servers, **append/merge** `tables/servers.txt` and isolate per-server configs under `profiles/<slug>/` using `--control="profiles\<slug>;control" --sys=profiles\<slug>\sys.txt --logs=profiles\<slug>\logs` (see [`guides/openkore/01-multi-server-profiles.md`](../../../guides/openkore/01-multi-server-profiles.md)).
 
-Or run the installer:
+Or run the installer (pass `-Profile eternal-origin` for multi-server layout; omit `-Profile` for a single-server checkout):
 
 ```powershell
 powershell -File servers\eternal-origin\tools\openkore\install.ps1 `
   -OpenKore C:\path\to\openkore `
-  -Dll C:\path\to\Eternal-Origin\PlayGuard.dll
+  -Dll C:\path\to\Eternal-Origin\PlayGuard.dll `
+  -Profile eternal-origin `
+  -SpoofHwid
+```
+
+### Preflight Check (Run Before Connecting)
+
+```powershell
+$p = "C:\path\to\openkore\plugins\eoPlayGuard"
+$h = (Get-Content "$p\hwid.txt" -Raw).Trim()
+$b = (Get-Content "$p\block1.txt" -Raw).Trim()
+$g = ((Select-String "$p\config.txt" -Pattern '^\s*grf_a\s*=\s*(\S+)').Matches.Groups[1].Value).Trim()
+"hwid   ok=$($h -cmatch '^[0-9A-F]{64}$') len=$($h.Length)"
+"block1 ok=$($b -cmatch '^[0-9A-F]{64}$') len=$($b.Length)"
+"grf_a  ok=$($g -cmatch '^[0-9a-f]{64}$') len=$($g.Length)"
 ```
 
 ---
@@ -101,18 +117,62 @@ charBlockSize 175
   append `0BF6 -1` to `tables/recvpackets.txt` and
   `tables/kRO/Ragexe_2021_11_03/recvpackets.txt`.
 
-### `control/config.txt`
+### `profiles/eternal-origin/sys.txt` (Required — Keep Stock Utilities like `reconnect`, Exclude `profiles`)
+
+```ini
+loadPlugins 2
+loadPlugins_list macro,breakTime,raiseStat,raiseSkill,map,reconnect,eventMacro,item_weight_recorder,xconf,OTP,LatamChecksum,AdventureAgency,LATAMTranslate,eoPlayGuard
+```
+*(Do **not** include `profiles` in `loadPlugins_list` when launching with `--control`, or `profiles.pl` will hang waiting for interactive menu input.)*
+
+### `profiles/eternal-origin/config.txt` - Mode A: Full Login (Default, Enters Map)
+
+> **Default:** Mode A. Use Mode B only when the operator explicitly requests a hold at the character list; otherwise the normal flow continues to the map.
 
 ```ini
 master Eternal Origin (20250716)
 server 0
 char 0
 XKore 0
+portalCompile 1
 debugPacket_exclude 0BF6
 ```
 
-Credentials and the HWID stay local; do not commit `config.txt` or
-`hwid.txt`.
+### `profiles/eternal-origin/config.txt` - Mode B: Hold at Character Selection (Opt-in Only, No Map Entry)
+
+```ini
+master Eternal Origin (20250716)
+server 0
+char
+XKore 0
+pauseCharLogin 86400
+portalCompile 1
+debugPacket_exclude 0BF6
+```
+Also set `charlogin 86400` in `profiles/eternal-origin/timeouts.txt` (loaded automatically by `--control="profiles\eternal-origin;control"`). **Use Mode B only when the operator explicitly requests a hold**; otherwise keep Mode A and the normal flow continues to the map.
+
+> **Caveat:** `pauseCharLogin 86400` expires after 24 hours and then calls `CharacterLogin()`; raise it if you need to hold longer. `charlogin 86400` is optional while `char` is empty because the `charlogin` timeout is gated by `$config{char} ne ''`.
+
+Expected console for Mode B (only when the hold is explicitly selected):
+```text
+Connecting to Account Server...
+... Account Info ...
+Connecting to Character Server...
+... Character List ...
+# Stops here — no 0x0066 sent, no "Connecting to Map Server..."
+```
+
+Credentials and the HWID stay local; do not commit `profiles/*/config.txt` or `hwid.txt`.
+
+### Standard Launcher
+
+- **Recommended launcher (standard `profiles/<slug>/` layout — see [`guides/openkore/01-multi-server-profiles.md`](../../../guides/openkore/01-multi-server-profiles.md)):**
+  ```powershell
+  .\start.exe `
+    --control="profiles\eternal-origin;control" `
+    --sys=profiles\eternal-origin\sys.txt `
+    --logs=profiles\eternal-origin\logs
+  ```
 
 ---
 
@@ -260,9 +320,11 @@ The official map stream is 2,388 B / 87 packets when `0BF6` is framed.
 | `Can't locate Digest/SHA.pm` | OpenKore has no `Digest::SHA`; the package bundles `lib/Digest/SHA.pm` and `use lib abs_path(dirname(__FILE__)) . '/lib'`. Do not rely on Strawberry's XS module. |
 | `Unable to load the file recvpackets.txt` | Server entry lacks `addTableFolders`/`recvpackets`. Use `addTableFolders kRO/Ragexe_2021_11_03;kRO` and `recvpackets recvpackets_eo.txt` (or append `0BF6 -1` to the 2021 table). |
 | `0x083E` -> "Password Error" | Credentials are wrong, or the account is HWID-bound to a different value. Test with the real HWID (`eo_hwid.py`) before assuming anti-cheat. |
+| Login rejected / `0x5567` mismatch after patch | `System\itemInfo_true.lub` or a hashed GRF changed (e.g. Patches 24–26). Recompute `grf_a` with `eo_grfhash.py` and update `eoPlayGuard/config.txt`. |
 | `Packet Tokenizer: Unknown switch: 0BF6` | Missing length. Add `0BF6 -1` to the table/plugin. |
 | `Packet Parser: Unknown switch: 0BF6` | Framing is fixed; only the handler is missing. Add `debugPacket_exclude 0BF6` if the warning is unwanted. |
-| `Packet Parser: Unknown switch: 5564` | `eoPlayGuard` is not loaded/registered. Check `loadPlugins_list` and that the plugin loaded without syntax errors. |
+| `S 0064 -> R 5564 -> S 5567 -> S 5560` then `Timeout on Account Server` (no `0x0AC4`) | **HWID case/format mismatch** (most common: lowercase hex placeholder in `hwid.txt`) or stale `grf_a`/`block1`. HWID must be **64 uppercase hex** (`^[0-9A-F]{64}$`); regenerate with `make_spoof_hwid.py` or `eo_hwid.py` and re-run the preflight check. |
+| `Packet Parser: Unknown switch: 5564` | **Benign parser warning** — occurs even when `eoPlayGuard` already handled `0x5564` in `parseMsg/pre` (because OpenKore's stock `Receive` table has no handler for `5564`). Check `plugins/eoPlayGuard/packets.log`: if `S 5567` and `S 5560` were sent, the plugin IS working (optionally add `5564` to `debugPacket_exclude`). Only suspect plugin load failure if `packets.log` has no `S 5567`/`S 5560`. |
 | Login works, map fails at `0x0436` | `0x0436` must be 23 B (`a4 a4 a4 V2 C`), and `0x0283` must be 34 B on map; check the plugin phase swap. |
 | Map enters but no actors/monsters | OpenKore serverType is 2021; 2025 actor layouts may differ. Check `debugPacket_received` and the `0x0B20`/`0x08CA` stream. |
 | `oob.log` missing | The helper was launched with `system("start ...")`. Use `Utils::launchApp` (already in the package), ensure Python is in PATH, and use absolute/valid script/log paths. |

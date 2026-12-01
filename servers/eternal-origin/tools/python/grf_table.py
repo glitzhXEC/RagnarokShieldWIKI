@@ -37,7 +37,7 @@ try:
 except ImportError:  # DES is only needed for encrypted tables
     DES = None
 
-GRF_DIR = r"C:\Users\glitz\OneDrive\Desktop\Eternal-Origin"
+GRF_DIR = os.environ.get("EO_GAME_DIR", ".")
 DEFAULT_GRFS = ["ro-patch.grf", "ro-main.grf", "data.grf"]
 HEADER_LEN = 0x2E
 
@@ -142,7 +142,7 @@ def selftest(paths) -> int:
         table_start = HEADER_LEN + grf.table_ptr
         entries = list(grf.entries())
         ranges = sorted((off, comp) for _, comp, _, _, _, off in entries)
-        bad = [r for r in ranges if r[0] + r[1] > table_start]
+        bad = [r for r in ranges if HEADER_LEN + r[0] + r[1] > table_start]
         overlaps = sum(1 for i in range(1, len(ranges)) if ranges[i][0] < ranges[i - 1][0] + ranges[i - 1][1])
         ok = not bad and not overlaps and len(entries) > 0
         print(f"{base}: records={len(entries)} bad_end={len(bad)} overlaps={overlaps} {'OK' if ok else 'FAIL'}")

@@ -15,8 +15,6 @@ import argparse
 import hashlib
 import os
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-CASE = os.path.dirname(HERE)
 DEFAULT_DLL = r'C:\path\to\Eternal-Origin\PlayGuard.dll'
 DEFAULT_OUT = r'plugins\eoPlayGuard\block1.txt'
 
@@ -27,7 +25,8 @@ def main() -> int:
     ap.add_argument('--write', default=DEFAULT_OUT)
     args = ap.parse_args()
 
-    digest = hashlib.sha256(open(args.dll, 'rb').read()).hexdigest().upper()
+    with open(args.dll, 'rb') as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest().upper()
     out = os.path.abspath(args.write)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, 'w', encoding='ascii', newline='\n') as fh:

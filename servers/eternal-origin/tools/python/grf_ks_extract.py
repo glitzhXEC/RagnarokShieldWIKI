@@ -25,7 +25,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from grf_table import Grf, display_name
 
-GRF_DIR = r"C:\Users\glitz\OneDrive\Desktop\Eternal-Origin"
+GRF_DIR = os.environ.get("EO_GAME_DIR", ".")
 
 
 def main() -> int:
