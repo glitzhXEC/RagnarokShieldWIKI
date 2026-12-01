@@ -22,12 +22,12 @@ from __future__ import annotations
 import argparse
 import struct
 import sys
-from collections import defaultdict
 
 # ---------------------------------------------------------------- pcapng ----
 
 def read_pcapng(path):
-    data = open(path, 'rb').read()
+    with open(path, 'rb') as fh:
+        data = fh.read()
     pos = 0
     endian = '<'
     linktype = None
@@ -45,7 +45,8 @@ def read_pcapng(path):
             linktype = struct.unpack_from(endian + 'H', body, 0)[0]
         elif btype == 0x00000006:                     # enhanced packet
             _if, tsh, tsl, caplen, _orig = struct.unpack_from(endian + 'IIIII', body, 0)
-            packets.append((tsh + tsl / 1e6, body[20:20 + caplen]))
+            ts = ((tsh << 32) | tsl) / 1e6
+            packets.append((ts, body[20:20 + caplen]))
         pos += blen
     return linktype, packets
 
@@ -114,10 +115,12 @@ def flows(packets):
         a = (ip['src'], tcp['sport'])
         b = (ip['dst'], tcp['dport'])
         key = tuple(sorted((a, b)))
-        c = conns.setdefault(key, {'client': None, 'dirs': {'c2s': {}, 's2c': {}}, 'ts': ts})
-        if tcp['flags'] & 0x02 and c['client'] is None:
+        c = conns.setdefault(key, {'client': None, 'syn_seen': False, 'dirs': {'c2s': {}, 's2c': {}}, 'ts': ts})
+        is_syn = (tcp['flags'] & 0x12) == 0x02        # SYN without ACK
+        if is_syn and not c['syn_seen']:
             c['client'] = a
-        if c['client'] is None:
+            c['syn_seen'] = True
+        elif c['client'] is None:
             c['client'] = a
         d = 'c2s' if a == c['client'] else 's2c'
         if tcp['payload']:

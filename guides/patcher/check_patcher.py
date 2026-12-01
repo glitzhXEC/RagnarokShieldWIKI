@@ -218,7 +218,11 @@ def main() -> int:
         print(f"  RootURL     : {root_url}")
         print(f"  Main INI    : {root_url}{remote_cfg}")
 
-        main_txt = http_get(root_url + remote_cfg).decode("utf-8", "replace")
+        try:
+            main_txt = http_get(root_url + remote_cfg).decode("utf-8", "replace")
+        except Exception as exc:
+            print(f"  Fetch Error : {exc}")
+            return 1
         m_pl = re.search(r"^\s*PatchList\s*=\s*(\S+)", main_txt, re.M | re.I)
         m_fu = re.search(r"^\s*file_url\s*=\s*(\S+)", main_txt, re.M | re.I)
         plist_ref = m_pl.group(1) if m_pl else "plist.txt"
@@ -227,7 +231,11 @@ def main() -> int:
         print(f"  PatchList   : {plist_url}")
         print(f"  File URL    : {file_url}")
 
-        entries = parse_plist(http_get(plist_url).decode("utf-8", "replace"))
+        try:
+            entries = parse_plist(http_get(plist_url).decode("utf-8", "replace"))
+        except Exception as exc:
+            print(f"  Fetch Error : {exc}")
+            return 1
         if not entries:
             print("  Remote list : EMPTY")
             return 0

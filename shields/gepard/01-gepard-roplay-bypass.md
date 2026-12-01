@@ -1,5 +1,6 @@
 # Gepard Shield — Why `gepard.dll` Can Be Bypassed (Cross-Server Methodology)
 
+> **Status:** `PROVEN (Binary + Live)` — Verified against `RoPlay.js` reference and live Rune Classic login/char/map sessions.
 > **Scope:** Reusable cross-server guide for **Gepard Shield** private servers.
 > For server-specific endpoints, packet lengths, and overrides, see each server's own folder (e.g. [`../../servers/rune-classic/gepard/01-protocol-and-gates.md`](../../servers/rune-classic/gepard/01-protocol-and-gates.md)).
 

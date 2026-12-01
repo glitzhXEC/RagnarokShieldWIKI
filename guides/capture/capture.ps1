@@ -57,8 +57,11 @@ switch ($Action) {
         Assert-Admin
         Remove-Item $log -ErrorAction SilentlyContinue
         Say "=== capture start: $Out ==="
+        $prevPref = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         & pktmon stop 2>&1 | Out-Null
         & pktmon filter remove 2>&1 | Out-Null
+        $ErrorActionPreference = $prevPref
         Remove-Item "$etlBase*.etl" -ErrorAction SilentlyContinue
 
         if (-not $NoFilter) {
@@ -90,8 +93,11 @@ switch ($Action) {
     'stop' {
         Assert-Admin
         Say "=== capture stop: $Out ==="
+        $prevPref = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
         & pktmon stop 2>&1 | ForEach-Object { Say "pktmon: $_" }
         & pktmon filter remove 2>&1 | Out-Null
+        $ErrorActionPreference = $prevPref
         $files = Get-ChildItem "$etlBase*.etl" -ErrorAction SilentlyContinue | Sort-Object Name
         if (-not $files) { Say 'no etl files found'; break }
         Say ('etl: ' + (($files | ForEach-Object { "$($_.Name)=$($_.Length)" }) -join ', '))

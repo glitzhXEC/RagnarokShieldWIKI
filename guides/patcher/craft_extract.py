@@ -63,8 +63,20 @@ def show(blob: bytes, label: str, extract_to: str | None) -> None:
         for s in sus[:20]:
             print(f'      {s}')
     if extract_to:
-        dest = os.path.join(extract_to, label.replace('.craft', ''))
-        zf.extractall(dest)
+        stem = re.sub(r'\.craft$', '', label, flags=re.I)
+        dest = os.path.realpath(os.path.join(extract_to, stem))
+        os.makedirs(dest, exist_ok=True)
+        for info in items:
+            if info.is_dir():
+                continue
+            rel = info.filename.replace('\\', '/').lstrip('/')
+            target = os.path.realpath(os.path.join(dest, rel))
+            if os.path.commonpath([dest, target]) != dest:
+                print(f'   SKIP unsafe zip member: {info.filename}')
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with zf.open(info, 'r') as src, open(target, 'wb') as out_f:
+                out_f.write(src.read())
         print(f'   extracted -> {dest}')
 
 
@@ -83,7 +95,8 @@ def main() -> int:
         return 1
     for name in names:
         try:
-            blob = decrypt(open(os.path.join(args.dir, name), 'rb').read(), pw)
+            with open(os.path.join(args.dir, name), 'rb') as fh:
+                blob = decrypt(fh.read(), pw)
         except Exception as exc:
             print(f'{name}: ERROR {exc}')
             continue
