@@ -23,6 +23,7 @@ from pathlib import Path
 
 import rore_proto as R
 import _paths
+import rore_client_side as CS
 
 LOG_DIR = _paths.evidence_dir() / "logs"
 FRAME_LOG = LOG_DIR / "frames.log"
@@ -31,7 +32,20 @@ FRAME_LOG_C2S = LOG_DIR / "frames_c2s.log"
 # which is shorter than a LiveProof blob (up to 0x1C + 0x200 bytes).
 LIVEPROOF_LOG = LOG_DIR / "liveproof.log"
 LIVEPROOF_ANSWER_LOG = LOG_DIR / "liveproof-answer.log"
-ANSWER_LIVEPROOF = os.environ.get("RORE_ANSWER_LIVEPROOF", "1") != "0"
+# Never write credential-bearing frames to the plaintext evidence logs.
+# 0x0064/0x0ACF carry username+password; 0x0436 carries AID/GID/authcode.
+# 0x0AC4/0x0AC5/0x006B carry session IDs, account/char IDs and character names.
+REDACT_C2S = {0x0064, 0x0065, 0x0ACF, 0x0436}
+REDACT_S2C = {0x0AC4, 0x0AC5, 0x006B}
+
+
+def _log_hex(data: bytes, redact: set[int]) -> str:
+    """Return the hex to write to a frame log, or just the opcode if sensitive."""
+    if len(data) >= 2:
+        op = struct.unpack_from("<H", data, 0)[0]
+        if op in redact:
+            return data[:2].hex()
+    return data[:240].hex()
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 ROLE_LOGIN = 0
 ROLE_CHAR = 1
@@ -85,6 +99,12 @@ class Proxy3:
         build: object | None = None,
         recvpackets: dict[int, int] | None = None,
         target_timeout: float = 15.0,
+        game_dir: str | None = None,
+        dll: str | None = None,
+        http_host: str | None = None,
+        http_port: int = 28313,
+        answer_liveproof: bool = True,
+        http_config: bool = True,
     ) -> None:
         self.targets = {
             ROLE_LOGIN: login_target,
@@ -102,6 +122,11 @@ class Proxy3:
         self.target_timeout = target_timeout
         self._lock = threading.Lock()
         self._listeners: list[socket.socket] = []
+        self.liveproof = (CS.LiveProofResponder(game_dir=game_dir, dll=dll)
+                          if answer_liveproof else None)
+        http = (CS.RoReHttpConfig(host=http_host, port=http_port)
+                if http_config and http_host else None)
+        self.meta = CS.SessionMeta(http)
 
     # --- address rewrite (port of rore_shim3.c rewrite_addresses) -------------
     def _learn(self, role: int, ip: bytes, port: int) -> None:
@@ -224,7 +249,7 @@ class Proxy3:
             )
             log(f"{ROLE_NAMES[role]}: handshake + attestation sent")
             stop = threading.Event()
-            t1 = threading.Thread(target=self._c2s, args=(client, session, stop), daemon=True)
+            t1 = threading.Thread(target=self._c2s, args=(role, client, session, stop), daemon=True)
             t2 = threading.Thread(target=self._s2c, args=(role, client, session, stop), daemon=True)
             t1.start()
             t2.start()
@@ -240,7 +265,7 @@ class Proxy3:
             except OSError:
                 pass
 
-    def _c2s(self, client: socket.socket, session: R.RoreClient, stop: threading.Event) -> None:
+    def _c2s(self, role: int, client: socket.socket, session: R.RoreClient, stop: threading.Event) -> None:
         try:
             while not stop.is_set():
                 try:
@@ -249,10 +274,22 @@ class Proxy3:
                     continue
                 if not data:
                     break
+                if role == ROLE_MAP and len(data) >= 10:
+                    try:
+                        if struct.unpack_from("<H", data, 0)[0] == 0x0436:
+                            session.aid = struct.unpack_from("<I", data, 2)[0]
+                            session.gid = struct.unpack_from("<I", data, 6)[0]
+                            log("map identity learned (AID/GID redacted)")
+                    except Exception:  # noqa: BLE001
+                        pass
                 session.send_plain(data)
                 try:
+                    self.meta.observe_client(role, data)
+                except Exception:
+                    pass
+                try:
                     with FRAME_LOG_C2S.open("a", encoding="utf-8") as fh:
-                        fh.write(f"{time.time():.3f} {len(data)} {data[:240].hex()}\n")
+                        fh.write(f"{time.time():.3f} {len(data)} {_log_hex(data, REDACT_C2S)}\n")
                 except OSError:
                     pass
                 log(f"c->s plain={len(data)} tx={session.tx_counter - 1}")
@@ -283,6 +320,10 @@ class Proxy3:
                     continue
                 if not plain:
                     continue
+                try:
+                    self.meta.observe_server(role, plain)
+                except Exception:
+                    pass
                 notice = R.notice_text(plain)
                 if notice:
                     log(f"{ROLE_NAMES[role]} server notice {notice}")
@@ -352,23 +393,57 @@ class Proxy3:
                         LIVEPROOF_LOG.parent.mkdir(parents=True, exist_ok=True)
                         with LIVEPROOF_LOG.open("a", encoding="utf-8") as fh:
                             fh.write(f"{time.time():.3f} {len(plain)} {plain.hex()}\n")
-                        log(f"{ROLE_NAMES[role]} liveproof 0x0C5B captured (len={len(plain)})")
                     except OSError as e:  # noqa: BLE001
                         log(f"{ROLE_NAMES[role]} liveproof capture failed: {e!r}")
-                    if ANSWER_LIVEPROOF:
+                    answered = False
+                    if self.liveproof is not None:
                         try:
-                            ans = session.answer_liveproof(plain)
-                            if ans is not None:
-                                log(f"{ROLE_NAMES[role]} liveproof 0x0C5B answered len={len(ans)}")
+                            _keys = getattr(session, "keys", None)
+                            out = self.liveproof.answer(
+                                plain,
+                                session.attest_key,
+                                session.client_pub,
+                                session.server_pub,
+                                c2s=(_keys.c2s if _keys else None),
+                                s2c=(_keys.s2c if _keys else None),
+                                aid=getattr(session, "aid", None),
+                                gid=getattr(session, "gid", None),
+                                map_name=getattr(session, "map_name", None),
+                            )
+                            if out is not None:
+                                session.send_plain(out.answer)
+                                answered = True
+                                log(
+                                    f"{ROLE_NAMES[role]} liveproof 0x0C5B answered "
+                                    f"status={out.status} fault={out.fault} "
+                                    f"steps={out.steps} frame_delta={out.frame_delta} "
+                                    f"elapsed={out.elapsed_ms}ms len={len(out.answer)}"
+                                )
                                 try:
                                     with LIVEPROOF_ANSWER_LOG.open("a", encoding="utf-8") as fh:
-                                        fh.write(f"{time.time():.3f} {len(ans)} {ans.hex()}\n")
+                                        fh.write(f"{time.time():.3f} {len(out.answer)} {out.answer.hex()}\n")
                                 except OSError:
                                     pass
-                            else:
-                                log(f"{ROLE_NAMES[role]} liveproof 0x0C5B not answered (bad shape)")
                         except Exception as e:  # noqa: BLE001
                             log(f"{ROLE_NAMES[role]} liveproof answer failed: {e!r}")
+                    if not answered:
+                        log(f"{ROLE_NAMES[role]} liveproof 0x0C5B not answered")
+                    continue
+                # 0x0C5C (8 B): the server sets the renderer flags used by the
+                # LiveProof VM.  DLL handler (Patch 86, RVA 0xFCAE0):
+                #   if len == 8: [0x10E55B60] = dword[+4] & 7
+                #   if dword[+4] & 0x10000: [0x10E55B64] = 1
+                # Dropping it left the relay answering with its old flags.
+                if pid == 0x0C5C:
+                    if len(plain) >= 8:
+                        raw = struct.unpack_from("<I", plain, 4)[0]
+                        flags = raw & 0x7
+                        if self.liveproof is not None:
+                            self.liveproof.set_render_flags(flags)
+                        log(f"{ROLE_NAMES[role]} 0x0C5C render_flags={flags} "
+                            f"raw=0x{raw:08X}")
+                    else:
+                        log(f"{ROLE_NAMES[role]} 0x0C5C short frame len={len(plain)}")
                     continue
                 if pid in SHIELD_CONTROL:
                     log(f"{ROLE_NAMES[role]} shield control 0x{pid:04X} dropped")
@@ -376,6 +451,11 @@ class Proxy3:
                 plain = self.rewrite(role, plain)
                 is_0091 = (role == ROLE_MAP and len(plain) >= 2
                            and struct.unpack_from("<H", plain, 0)[0] == 0x0091)
+                if is_0091 and len(plain) >= 18:
+                    try:
+                        session.map_name = plain[2:18].split(b"\0", 1)[0].decode("ascii", "replace")
+                    except Exception:  # noqa: BLE001
+                        pass
                 if is_0091 and (login_0091_done or time.time() - connected_at > 10):
                     login_0091_done = True
                     log("passed 0x0091 through (map change)")
@@ -390,7 +470,7 @@ class Proxy3:
                 client.sendall(plain)
                 try:
                     with FRAME_LOG.open("a", encoding="utf-8") as fh:
-                        fh.write(f"{time.time():.3f} {len(plain)} {plain[:240].hex()}\n")
+                        fh.write(f"{time.time():.3f} {len(plain)} {_log_hex(plain, REDACT_S2C)}\n")
                 except OSError:
                     pass
                 log(f"s->c plain={len(plain)} rx={session.rx_counter - 1}")
@@ -459,6 +539,12 @@ def main() -> int:
     ap.add_argument("--parts", default=R.DEFAULT_PARTS)
     ap.add_argument("--s-byte", default=R.DEFAULT_S)
     ap.add_argument("--recvpackets", help="OpenKore recvpackets file for control-frame filtering")
+    ap.add_argument("--http-port", type=int, default=28313,
+                    help="RoRe HTTP config port (default: 28313)")
+    ap.add_argument("--no-http-config", action="store_true",
+                    help="do not send /userconfig/load or /charconfig/load")
+    ap.add_argument("--no-liveproof", action="store_true",
+                    help="do not answer 0x0C5B LiveProof")
     args = ap.parse_args()
 
     def target_from(value: str | None) -> Target | None:
@@ -516,6 +602,12 @@ def main() -> int:
         parts=args.parts,
         s_byte=args.s_byte,
         recvpackets=recvpackets,
+        game_dir=args.game_dir,
+        dll=args.dll,
+        http_host=login_host,
+        http_port=args.http_port,
+        answer_liveproof=not args.no_liveproof,
+        http_config=not args.no_http_config,
     )
     proxy.serve(args.listen_host)
     return 0

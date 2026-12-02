@@ -128,8 +128,8 @@ content precisely because the base is not fixed.
 
 ## 7. Open questions
 
-1. ~~`RSLP` HMAC input~~ — **resolved 2026-12-02**: `K2 = HMAC-SHA256(AttestKey, "RS-LP-K2"‖c2s‖s2c)`,
-   tag = `HMAC-SHA256(K2, "RS-LP-2"‖cpub‖spub‖answer[0:84])`; verified 2/2 on live `RSLP` and recovered from
+1. ~~`RSLP` HMAC input~~ — **resolved 2026-12-02**: `K2 = HMAC-SHA256(AttestKey, "RS-LP-K2"||c2s||s2c)`,
+   tag = `HMAC-SHA256(K2, "RS-LP-2"||cpub||spub||answer[0:84])`; verified 2/2 on live `RSLP` and recovered from
    `rog_shield!0x0FBE80` (the `"RS-LP-1"`/`AttestKey` form is the binary's unused sync branch). See `03` §5.4.
 2. Whether the mask buffer size (`0x3000`) or the per-slot stride (`0x40`) changed in
    Patch 86 — the page-aligned scan makes this irrelevant for recovery, but the exact

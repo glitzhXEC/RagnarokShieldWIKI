@@ -61,7 +61,7 @@ sub new {
 	# offset +2. Without an entry the tokenizer cannot split the stream and
 	# logs "Packet Tokenizer: Unknown switch", then the map connection dies.
 	# Verified lengths from live frames (logs/frames.log):
-	#   0C50=42 0C54=20 0C57=33 0C58=28 0C59=52 0C5A=36 0C5B=var 0C5C=8 0C65=7 0BF6=10
+	#   0C50=42 0C54=20 0C57=33 0C58=28 0C59=52 0C5A=36 0C65=7 0BF6=10
 	# The u16 at +2 always matched the real frame size, so "-1" (u16 length at
 	# +2) is correct for this family and is what recvpackets_rore.txt says.
 	# None of these exist in the 20211103 client table
@@ -72,7 +72,7 @@ sub new {
 	# 0x0C57 is the shield/server notice: [code:u16][text], and its text is
 	# what reports "no heartbeat answer in time". Handle it separately so the
 	# operator sees the reason instead of an opaque dump.
-	for my $id (qw(0C50 0C54 0C58 0C59 0C5A 0C5B 0C5C 0C65 0C67 0BF6)) {
+	for my $id (qw(0C50 0C54 0C58 0C59 0C5A 0C65 0BF6)) {
 		$self->{packet_list}{$id} = ['rore_custom_0c5x', 'a*', [qw(data)]];
 	}
 	$self->{packet_list}{'0C57'} = ['rore_server_notice', 'a*', [qw(data)]];

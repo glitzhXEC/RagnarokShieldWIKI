@@ -57,7 +57,7 @@
 | KDF labels | `"rog_shield-noise-nk-v1"`, `"rog_shield c2s\x01"`, `"rog_shield s2c\x01"` | Unchanged |
 | Record layer | RFC 8439 ChaCha20-Poly1305, `be32(len+16) \|\| ct \|\| tag(16)` | Unchanged |
 | Proof salt & size | `"RS-ATTEST-1"`, 175 bytes, `u32le(1)` | Unchanged |
-| `0x0C5x` answer sizes & HMAC labels | `RSHB` 52 B (`RS-HB-1`), `RSUP` 100 B (`RS-UP-1`), `RSMC` 116 B (`RS-MC-1`), `RSLP` 116 B (`RS-LP-1`, seed `RS-LP-S`) | Unchanged |
+| `0x0C5x` answer sizes & HMAC labels | `RSHB` 52 B (`RS-HB-1`), `RSUP` 100 B (`RS-UP-1`), `RSMC` 116 B (`RS-MC-1`), `RSLP` 116 B (live `K2`/`RS-LP-2`; sync `RS-LP-1`), seed `RS-LP-S` | Unchanged |
 
 ---
 
@@ -70,13 +70,19 @@
 | 175 B Attestation Proof & HWID | `PROVEN (Binary + Live P70/P86)` | Server recomputes HWID from `p=` (`code 16` on mismatch); Patch 86 rotated `AttestKey` & `DllSelfHash`; live login accepted a synthetic HWID on 2026-12-01 |
 | `\|q=` Quote (Host-Exe `B` + Variants) | `PROVEN (Live P70/P86)` | Patch 70 (12 variants) solved 24/24 live; **Patch 86 (11 variants)** extracted and verified **352/352** offline against `783a6b6f`, then accepted live on 2026-12-01 (`patch86_q.py` + `q86_probe.c`) |
 | `0x0C54` RSHB & `0x0C58` RSUP | `PROVEN (Binary + Live)` | Pure-Python answers accepted across full sessions; answering `0x0C58` with `status=2` prevents `0x0C57 code 17` |
-| `0x0C5A` RSMC (MemCheck) | `PROVEN (Binary + Live)` | `status` (`0=ok`) unchanged; live questions use **both** `kind=1` (dll) and `kind=0` (`RoRe_Client.exe`); 3/3 decrypted samples on 2026-12-02 (`flags=0x07`, DLL `module_base=0x68B30000` → rebased) |
-| `0x0C5B` LiveProof VM & `RSLP` | `PROVEN (Binary + Live, decrypted)` / **live answering unproven** | Patch 86 VM at `0xEC880` (29 opcodes / 256 steps / 15 s). **2 live questions + `RSLP` answers decrypted 2026-12-02** (`status=0`, steps 49/42, blobs 150/193 B). MAC solved: `K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)`, then `HMAC(K2,"RS-LP-2"‖cpub‖spub‖ans[0:84])` (2/2) — `03` §5.4. **⚠ Three relay runs that answered every `0x0C5B` were disconnected with `0x0C57 code 20` after 4 m 22 s – 4 m 42 s; cause open — `03` §7.8** |
+| `0x0C5A` RSMC (MemCheck) | `PROVEN (Binary + Live)` | `status` (`0=ok`) unchanged; live questions use **both** `kind=1` (dll) and `kind=0` (`RoRe_Client.exe`); **22/22** fields/digest/MAC offline (2026-12-02), `flags=0x07`, EXE base `0x400000`, DLL base `0x68B30000`; `0x0C5C` overrides the flags |
+| `0x0C5B` LiveProof VM & `RSLP` | `PROVEN (Binary / Offline)` / **live answering unproven** | Patch 86 VM at `0xEC880` (29 opcodes / 256 steps / 15 s). Live questions/answers decrypted; MAC solved: `K2 = HMAC(AttestKey,"RS-LP-K2"\|\|c2s\|\|s2c)`, then `HMAC(K2,"RS-LP-2"\|\|cpub\|\|spub\|\|ans[0:84])`. After fixing the ALU operand order (first = destination), the relay reproduces the real client's **transcript 15/15** and **steps 15/15** offline — `03` §7.9. **⚠ Three relay runs that answered every `0x0C5B` were disconnected with `0x0C57 code 20` after 4 m 22 s – 4 m 42 s; cause open — `03` §7.8** |
+| `CZ_PING` / `ZC_PING` keepalive | `PROVEN (Binary + Live)` | `0x0B1D` is the server's 30 s write-idle keepalive (`clif_ping`); rAthena defines `0x0B1C` but never answers it. The relay's 0 pongs is expected, not a fault |
 | Runtime memory / key recovery | `PROVEN (Live)` | Slot confirmed at `+0x48/+0x68/+0x88/+0xA8`; `+0x08`/`+0x28` are zeroed; keys masked by a rotating 64 B per-slot block. Full procedure: `08` |
 | GRF v2/v3 Extraction & Decryption | `PROVEN (Offline)` | `data.grf` (Gravity DES, 223,035 entries) and `retro_*.grf` (GRF Editor PRGA via `cps.dll+0x296A4`) fully solved |
 | Native C Port (`tools/native/`) | `PROVEN (Patch 57 only)` | Needs `RSHS2` 48 B hello + `\|sv=1` + Patch 86 `\|q=` ported before live use |
 
 > **Live Patch 86 (2026-12-01):** Login → Char (empty list) → create `A000A0DC4` (Novice, slot 0) → Map `new_1-1` → logout, using a synthetic HWID and the pure-Python relay. No `0x0C57` notices; `0x0C5B` was observed (187 B) but not answered. Details: [`patch-86-783a6b6f.md` §9](rog-shield/patches/patch-86-783a6b6f.md#9-live-patch-86-session-2026-12-01) and [`07-openkore-integration.md`](rog-shield/07-openkore-integration.md).
+>
+> **Offline re-validation (2026-12-02, no server contact):** after correcting the LiveProof VM's ALU
+> operand order (first = destination), the relay reproduces the real client's **transcript 15/15** and
+> **MemCheck 22/22** (fields, digest, MAC) from the 31.5 min capture; `flags=0x07`, `elapsed=0`. `0x0C5C`
+> is parsed and applied, not answered. [`03` §7.9](rog-shield/03-control-plane-0c5x.md#79-offline-re-validation-after-the-alu-fix-2026-12-02).
 >
 > **Live Patch 86 (2026-12-02, decrypted real client):** the map connection of the unmodified `RoRe_Client.exe` was decrypted end to end after recovering the session keys from its own slot — attestation frame, `0x008E`/`0x0091`/`0x0C59`, and 11 live `0x0C5x` questions with their answers (`RSHB`/`RSUP`/`RSMC`/`RSLP`, all `status=0`). Method: [`08`](rog-shield/08-runtime-memory-and-key-recovery.md); samples: [`03` §7](rog-shield/03-control-plane-0c5x.md#7-live-decrypted-samples-patch-86-2026-12-02).
 
@@ -88,5 +94,7 @@
 - **Never copy test DLLs into the real game directory** (`rog_shield\blacklist_dlls\` will quarantine them).
 - **Never reuse the same HWID while the real client is online** (kicks the live session).
 - **Live relay tests** use a freshly generated synthetic HWID (`gen_synthetic_hwid.py`) and keep credentials out of the wiki; the account's first login binds the identity.
-- **`0x0C5B` LiveProof** is answered by the relay by default (`RORE_ANSWER_LIVEPROOF=0` disables it) — **live safety is unproven**: three runs were kicked with `0x0C57 code 20` after ~4 m 40 s (`03` §7.8). The **real client** answers it normally (`03` §7.2).
+- **`0x0C5B` LiveProof** is answered by the relay by default (`--no-liveproof` disables it) — **live safety is unproven**: three runs were kicked with `0x0C57 code 20` after ~4 m 40 s (`03` §7.8). The **body** is now correct offline (15/15 transcript), so the remaining unknown is server policy, not the packet. The **real client** answers it normally (`03` §7.2).
+- **`0x0C5C`** is a renderer-flag setter, not a challenge. Parse `dword[+4] & 7`, apply it to the next `RSMC`/`RSLP`, and send **no reply**.
+- **Do not wait for a `0x0B1D` pong** after sending `0x0B1C`; no such reply exists (`03` §7.8).
 - **Offline probes** (`seal_vector.c`, `verify_vector.c`, `liveproof_probe.c`, `patch70_q_probe.c`) load a copy of `rog_shield.dll` in an isolated process and never touch the network.

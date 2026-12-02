@@ -116,10 +116,11 @@ _add_hook('mainLoop_pre', sub {
 	};
 });
 
-# CZ_PING (0x0B1C, 2 bytes). The real client sends "1c 0b" every ~35 s and the
-# server answers ZC_PING (0x0B1D). A session that never pings is dropped after
-# ~5 min with 0x0C57 code 20 ("Cannot connect. Please update or reinstall ...").
-# Send every 25 s so the server's liveness timer never expires.
+# CZ_PING (0x0B1C, 2 bytes). The real client sends "1c 0b" every ~25-35 s.
+# rAthena declares PACKET_CZ_PING_LIVE but has no parse handler, so there is no
+# reply; ZC_PING_LIVE (0x0B1D) is the server's own 30 s write-idle keepalive,
+# not a pong. Send every 25 s to match the client, but do NOT expect 0x0B1D and
+# do NOT treat its absence as the cause of 0x0C57 code 20.
 my $next_ping = 0;
 _add_hook('mainLoop_pre', sub {
 	return unless ($net && $messageSender && $net->getState() == Network::IN_GAME());

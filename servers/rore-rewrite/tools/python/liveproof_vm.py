@@ -313,8 +313,11 @@ def run(blob: bytes, seed: bytes, dword: int, header16: bytes,
             if not need(2):
                 fail(3)
                 break
-            src = u8() & 7
+            # Real VM order (verified against rog_shield.dll): the first operand
+            # is the destination, the second is the source.  The old model had
+            # these swapped; 12/15 programs hid it, qd=3/7/11 did not.
             dst = u8() & 7
+            src = u8() & 7
             a, b = regs[src], regs[dst]
             if op == OP_MOV:
                 regs[dst] = a

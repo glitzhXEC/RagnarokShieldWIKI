@@ -186,7 +186,7 @@ python servers/rore-rewrite/tools/python/loopback_patch70.py --game-dir <patch86
 
 **What this proves:** Patch 86 `|q=` (11 variants) and the rotated `RSHS2` Key `A` are accepted by the live server; the pure-Python relay can complete the full login/char/map path without the DLL.
 
-**What remains open:** `0x0C5B` `RSLP` answering (see [`03-control-plane-0c5x.md`](../03-control-plane-0c5x.md) §5) and live enforcement of the new handle-audit / remote-desktop checks.
+**What remains open:** server policy for a relay's `0x0C5B` `RSLP` (the body is now **15/15 offline** — [`03` §7.9](../03-control-plane-0c5x.md#79-offline-re-validation-after-the-alu-fix-2026-12-02)) and live enforcement of the new handle-audit / remote-desktop checks.
 
 **Evidence:** `%TEMP%\rore-tools\live-handshake.txt`, the OpenKore console log, and `logs\rore-proxy.out.log` from the test stack (not committed).
 
@@ -200,5 +200,5 @@ python servers/rore-rewrite/tools/python/loopback_patch70.py --game-dir <patch86
 - Decrypted traffic confirms `01` §3 exactly: attestation frame 0 (`252 B`), `0x008E "RoRe Classic Rewrite"`, `0x0091 "prontera.gat"`, `0x0C59` character/map info, then ordinary RO gameplay packets.
 - Live control-plane answers decrypted: **3 × `RSHB`, 3 × `RSUP`, 3 × `RSMC`, 2 × `RSLP`** — all `status = 0`. Field samples and HMAC verification: [`03` §7](../03-control-plane-0c5x.md#7-live-decrypted-samples-patch-86-2026-12-02).
 - `RSMC kind=1` answered `module_base = 0x68B30000`: the DLL is **rebased** from the preferred `0x10000000`, so absolute VAs in this page are static-analysis values only.
-- New discrepancies recorded in [`06`](../06-corrections-and-pitfalls.md): `+0x08`/`+0x28` are zeroed after the handshake, the mask is a rotating 64-byte per-slot block, `0x0C50` is a name broadcast, `0x0C5C` exists, and the `RSLP` MAC formula does not verify.
-- Open: the true `RSLP` HMAC input.
+- New discrepancies recorded in [`06`](../06-corrections-and-pitfalls.md): `+0x08`/`+0x28` are zeroed after the handshake, the mask is a rotating 64-byte per-slot block, `0x0C50` is a name broadcast, and `0x0C5C` is a renderer-flag setter.
+- **Resolved later the same day:** the `RSLP` MAC is `K2 = HMAC(AttestKey,"RS-LP-K2"||c2s||s2c)` then `HMAC(K2,"RS-LP-2"||cpub||spub||ans[0:84])` ([`03` §5.4](../03-control-plane-0c5x.md#54-rslp-answer-116-b)), and the corrected VM ALU operand order (first = destination) reproduces **15/15** transcripts offline ([`03` §7.9](../03-control-plane-0c5x.md#79-offline-re-validation-after-the-alu-fix-2026-12-02)).

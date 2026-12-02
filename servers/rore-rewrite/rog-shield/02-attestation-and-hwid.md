@@ -105,8 +105,8 @@ def sha10(name: str, raw: bytes) -> str:
 |---|---|---:|---|
 | `p_guid` | `MachineGuid` ASCII string (e.g. `"xxxxxxxx-xxxx-..."`) | 10 hex | `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` |
 | `p_vol` | `struct.pack("<I", volume_serial)` (**LE32**, 4 bytes) | 10 hex | `GetVolumeInformationW("C:\\")` volume serial |
-| `p_smbios` | `smbios_uuid.bytes_le + b"||" + board_serial.encode()` | 10 hex | `GetSystemFirmwareTable('RSMB')` UUID (little-endian 16 B) + `Win32_BaseBoard.SerialNumber` |
-| `p_disk` | `disk_serial.encode() + b"||" + disk_model.encode()` | 10 hex | `Win32_DiskDrive.SerialNumber` + `Model` |
+| `p_smbios` | `smbios_uuid.bytes_le + b"\|\|" + board_serial.encode()` | 10 hex | `GetSystemFirmwareTable('RSMB')` UUID (little-endian 16 B) + `Win32_BaseBoard.SerialNumber` |
+| `p_disk` | `disk_serial.encode() + b"\|\|" + disk_model.encode()` | 10 hex | `Win32_DiskDrive.SerialNumber` + `Model` |
 | `p_mac` | 6 raw MAC bytes (e.g. `b"\xaa\xbb\xcc\xdd\xee\xff"`) | 10 hex | First physical adapter MAC *(skips `bluetooth`, `wan miniport`, `tunnel`, `wintun`, `npcaph`, `hamachi`, `zerotier`)* |
 | `id8` | `SHA-256(MachineGuid.encode() + b"\x00" + LE32(vol) + cpuid0_16B + cpuid1_16B).hexdigest()[:16]` | 16 hex | `cpuid0` & `cpuid1` = 4×`u32le` (`EAX,EBX,ECX,EDX`), with **leaf 1 EBX bit 29 masked out**: `cpuid1[1] &= ~(1 << 29)` |
 | `vm` | `"0"` (bare metal) or `"1"` (VM detected) | 1 char | VM check flag |

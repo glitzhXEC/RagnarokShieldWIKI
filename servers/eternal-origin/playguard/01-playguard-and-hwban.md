@@ -142,7 +142,7 @@ session_key  = SHA256(HWID + "%08X"(A) + "%08X"(B) + "PLAYSYNC" + identity).hexd
 | **Assist HTTP** | `168.222.60.40:3000` | **Account/char UI settings sync (NOT anti-cheat):** `Rag.exe` `CAccountLinkedUserDataLoadAsyncWork.cpp` (`0xBD7B95`) → `POST /userconfig/load` (AID, WorldName) and `/charconfig/load` (`0xBD9F88`) |
 | **Donate Client** | `RPG.ini [Donate] ApiUrl` | HTTPS fetch into local `donate_rates.json` (`0x23E338`) |
 | **`playguard_assist.dat`** | Local 28-byte file (`PGAS`) | Writer `0x70530223` / reader `0x705318B0`: `'PGAS' \| u32 ver=1 \| u32 mode(1/2) \| HWID[0:16]`. Local HWID-pinned client policy (`mode=0` kick, `1` assist, `2` `mode=assist(no_kick)` at `0x23951C`) |
-| **`shield.log` `PG-C=`** | Local log (`0x7074EF80..0x7074F0C0`) | **40-entry × 7-char substitution table** (`a-z`, `0-9`, `.`, `_`, `-`, `|`) → decodes to `<process_name>\|<sanitized_path>`. **No HWID** |
+| **`shield.log` `PG-C=`** | Local log (`0x7074EF80..0x7074F0C0`) | **40-entry × 7-char substitution table** (`a-z`, `0-9`, `.`, `_`, `-`, `\|`) → decodes to `<process_name>\|<sanitized_path>`. **No HWID** |
 | **`scanner_report.log`** | Local diagnostic log (`0x705F26D0`) | Timestamped list of loaded modules & scanner findings (local only, not uploaded) |
 
 ---

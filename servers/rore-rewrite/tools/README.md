@@ -48,7 +48,9 @@ All commands below are run from `servers\rore-rewrite\tools`.
 | `protocol_ref.py` | Authoritative pure-Python reference: X25519, HKDF-Expand (`0x01`), ChaCha20-Poly1305, AttestKey mode 1/2, 175 B proof, KAT self-test | `python python\protocol_ref.py` |
 | `rore_build.py` | **Patch 70 / Patch 86 auto-derivation loader** (`AttestKey` mode 1/2, `RSDHASH1`, `exe`/`grf` hashes from `RoRe_v6/`) | `python python\rore_build.py <RoRe_v6>` |
 | `rore_proto.py` | Production pure-Python client protocol (no DLL, **Patch 70 / Patch 86**): 48 B `RSHS2`, record layer, attestation + `\|q=`, `RSHB`/`RSUP`/`RSMC` | `python python\rore_proto.py --selftest` |
-| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (6910/6911/6912 IP rewrite + `0x0C54`/`0x0C58`/`0x0C5A` answers + `0x0C5B` capture + `0x0091`/`0x0B18` handling); live-verified on Patch 86 (2026-12-01) | Used with OpenKore ([`07-openkore-integration.md`](../rog-shield/07-openkore-integration.md)) |
+| `rore_proxy3.py` | 3-listener no-DLL TCP proxy (6910/6911/6912 IP rewrite + `0x0C54`/`0x0C58`/`0x0C5A`/`0x0C5B` answers + `0x0C5C` renderer-flag apply + `0x0091`/`0x0B18` handling); **redacts `0x0064`/`0x0065`/`0x0ACF`/`0x0436` and `0x0AC4`/`0x0AC5`/`0x006B` in `frames*.log`**; live-verified on Patch 86 (2026-12-01) | Used with OpenKore ([`07-openkore-integration.md`](../rog-shield/07-openkore-integration.md)) |
+| `rore_client_side.py` | Real-client-style responder shared by the proxy: LiveProof decode/execute/build (`K2` MAC), PE-memory overlay for identity (`0x15D4700`), emulated frame clock, and the `/userconfig/load` + `/charconfig/load` multipart posts | Imported by `rore_proxy3.py`; smoke-tested by `test_client_side.py` |
+| `test_client_side.py` | Offline smoke test: LiveProof VM/RSLP, HTTP multipart body, AID/GID/token parsing, PE module loading (no network, no client) | `python python\test_client_side.py` → `ALL OFFLINE CHECKS PASS` |
 | `test_build.py` / `test_default_build.py` | Offline local fake-server test suite verifying Patch 70 / Patch 86 (`RSHS2` + `\|q=` + proof) & legacy Patch 57 | `python python\test_build.py --expect patch86` |
 | `patch70_q.py` | **Patch 70 `\|q=` implementation** — all 12 HMAC variants + `RoRe_Client.exe` slice `B` (16/16 B + 24/24 q selftest) | `python python\patch70_q.py --selftest` |
 | `patch86_q.py` | **Patch 86 `\|q=` implementation** — all 11 variants, rotated `A`/`T1`/`T2`, `uses_B`, selector `server_pub[0x0D] % 11` (352/352 oracle vectors; live-accepted 2026-12-01) | `python python\patch86_q.py --selftest` |
@@ -62,9 +64,9 @@ All commands below are run from `servers\rore-rewrite\tools`.
 ### B. LiveProof VM (`0x0C5B`) & `RSLP`
 | Script | Purpose | Example Command |
 |---|---|---|
-| `liveproof_vm.py` | Full `0x0C5B` decoder (seed, Fisher-Yates opcode table, keystream) + 29-opcode VM + `assemble()` | Imported by `liveproof_selftest.py` |
+| `liveproof_vm.py` | Full `0x0C5B` decoder (seed, Fisher-Yates opcode table, keystream) + 29-opcode VM + `assemble()`; **correct ALU operand order** (first = destination), which takes the live transcript match from 3/15 to **15/15** | Imported by `liveproof_selftest.py` / `rore_client_side.py` |
 | `liveproof_selftest.py` | Assembles/encrypts test programs, executes them in real `rog_shield.dll` via `liveproof_probe.exe`, compares 15/15 vs Python model | `python python\liveproof_selftest.py --dll <patch70.dll> --fn-rva E4880` |
-| `rslp_build.py` | Builds a 116-byte `RSLP` answer; `RS-LP-S` seed; **both MAC forms** — sync `RS-LP-1` (selftest) and live `K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)` → `RS-LP-2` (verified 2/2 live) | `python python\rslp_build.py --selftest --dll <dll> --c2s <hex> --s2c <hex>` |
+| `rslp_build.py` | Builds a 116-byte `RSLP` answer; `RS-LP-S` seed; **both MAC forms** — sync `RS-LP-1` (selftest) and live `K2 = HMAC(AttestKey,"RS-LP-K2"\|\|c2s\|\|s2c)` → `RS-LP-2` (verified 2/2 live) | `python python\rslp_build.py --selftest --dll <dll> --c2s <hex> --s2c <hex>` |
 
 ### C. Patch Auditing, Binary Diffing & Reverse Engineering
 | Script | Purpose | Example Command |
@@ -106,7 +108,7 @@ cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxil
 | `handshake_fake.c` | Baseline (`9e480bbd`) handshake harness driven by `python/fake_server.py` (baseline DLL only; use `loopback_patch70.py` for Patch 57/70/86) |
 | `liveproof_probe.c` | Calls LiveProof VM (`0x944C0` Patch 57 / `0xE4880` Patch 70 / `0x0EC880` Patch 86) with custom seed/header/blob |
 | `liveproof_trace.c` | Like `liveproof_probe.c` + hooks `BCryptHashData`/`BCryptFinishHash` and dumps opcode table |
-| `key_probe.c` | Calls `AttestKey` (`0xF7A50` P70 / `0x100560` P86) and the HMAC wrapper (`0xF2920` P70 / `0x0FB450` P86). This is the oracle used by `rslp_build.py --selftest --dll <dll> --hmac-rva FB450 --c2s <hex> --s2c <hex>` to cross-check the **live `RSLP` MAC** (`K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)` → `"RS-LP-2"`) |
+| `key_probe.c` | Calls `AttestKey` (`0xF7A50` P70 / `0x100560` P86) and the HMAC wrapper (`0xF2920` P70 / `0x0FB450` P86). This is the oracle used by `rslp_build.py --selftest --dll <dll> --hmac-rva FB450 --c2s <hex> --s2c <hex>` to cross-check the **live `RSLP` MAC** (`K2 = HMAC(AttestKey,"RS-LP-K2"\|\|c2s\|\|s2c)` → `"RS-LP-2"`) |
 | `attest_key_probe2.c` | Calls `AttestKey` at any specified RVA |
 | `rsmc_probe.c` | Probes the `0x0C5A` MemCheck (`RSMC`) builder directly. RVAs are now arguments (Patch 86 defaults: builder `EC180`, hmac `FB450`, cs `10B6928C`, slot `10B692A8`, send off); pass `[builder] [hmac] [cs] [slot] [send]` to override. Note: the builder hashes its own loaded image, so it reports the base `LoadLibrary` picked — the live client rebases the DLL to `0x68B30000` (34,182 relocs), which the Python relay reproduces with `rore_build.ClientImage.image_at()` |
 | `seal_vector.c` / `verify_vector.c` | Tests `seal()`, `verify()`, and `unseal()` on synthetic session slots |
@@ -138,9 +140,10 @@ Ready-to-copy RoRe OpenKore files (no viewer/roBrowser dependencies):
 
 | File | Target Path in OpenKore | Purpose |
 |---|---|---|
-| [`openkore/Receive/kRO/RagexeRE_2021_11_03.pm`](openkore/Receive/kRO/RagexeRE_2021_11_03.pm) | `src/Network/Receive/kRO/RagexeRE_2021_11_03.pm` | `0C5x`/`0C57`/`0B04` handlers, `09FF`/`09FD` entry-11 actor layouts, 300 s `0x083E` retry |
+| [`openkore/Receive/kRO/RagexeRE_2021_11_03.pm`](openkore/Receive/kRO/RagexeRE_2021_11_03.pm) | `src/Network/Receive/kRO/RagexeRE_2021_11_03.pm` | `0C5x`/`0C57`/`0B04` handlers (relay consumes `0C5B`/`0C5C`, so they are not registered), `09FF`/`09FD` entry-11 actor layouts, 300 s `0x083E` retry |
 | [`openkore/Send/kRO/RagexeRE_2021_11_03.pm`](openkore/Send/kRO/RagexeRE_2021_11_03.pm) | `src/Network/Send/kRO/RagexeRE_2021_11_03.pm` | 23 B `0x0436`, 8 B `0x0AF5`/`0x0825`, `0x0B6D`, `0x0118` |
-| [`openkore/recvpackets_rore.txt`](openkore/recvpackets_rore.txt) | `tables/kRO/recvpackets_rore.txt` | kRO `2021-11-03` base + 16 RoRe overrides |
-| [`openkore/charfix.pl`](openkore/charfix.pl) | `plugins/charfix/charfix.pl` | Pre-creates `$char`, re-sends `0x007D`, relaxes watchdogs (`86400`), sends 10 s `0x0360` tick |
+| [`openkore/recvpackets_rore.txt`](openkore/recvpackets_rore.txt) | `tables/kRO/recvpackets_rore.txt` | kRO `2021-11-03` base + 14 added + 3 replaced = **1,598 entries**; `0C5B`/`0C5C` deliberately absent |
+| [`openkore/charfix.pl`](openkore/charfix.pl) | `plugins/charfix/charfix.pl` | Pre-creates `$char`, re-sends `0x007D`, relaxes watchdogs (`86400`), sends 10 s `0x0360` tick and 25 s `0x0B1C` ping |
+| [`python/start-rore.ps1`](python/start-rore.ps1) | run from `tools/python/` | Launcher: starts `rore_proxy3.py`, waits for `:6910`, then starts OpenKore with the `rore-rewrite` profile (Mode A/B comes from its `config.txt`). Takes `-GameDir`/`-Hwid`/`-Parts`/`-KoreRoot`; logs go to `%TEMP%\rore-smoke\relay-logs`; stores no credentials |
 
 Full integration guide: [`../rog-shield/07-openkore-integration.md`](../rog-shield/07-openkore-integration.md).

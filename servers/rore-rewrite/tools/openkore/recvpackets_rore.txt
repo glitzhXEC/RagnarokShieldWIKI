@@ -14,8 +14,14 @@
 #   0AF5  3 -> 8   RoPlay identify, PacketLength.js override 0x0AF5 = 0x8
 #   0AF6 88 -> 4   SC_ROPLAY_ACK, PacketLength.js override 0x0AF6 = 0x4
 #   0AF9  6 -> 8   PacketLength.js override 0x0AF9 = 0x8
-# Added (in the client table, missing upstream):
-#   0BB5 10, 0C71 -1, 0C73 5, 524F 6
+# Added (in the client table, missing upstream) — 14 entries:
+#   0A0D -1, 0BB5 10, 0BF6 -1,
+#   0C50 -1, 0C54 -1, 0C57 -1, 0C58 -1, 0C59 -1, 0C5A -1, 0C65 -1,
+#   0C67 105, 0C71 -1, 0C73 5, 524F 6
+# Not listed on purpose: 0C5B (LiveProof) and 0C5C (renderer flags) are consumed
+# by rore_proxy3.py and never forwarded to OpenKore. If you change the relay to
+# forward them, add `0C5B -1` / `0C5C -1` and the no-op handler in Receive.pm.
+# Total: 1,584 base + 14 added = 1,598 entries (the 3 fixed entries replace).
 # Dropped (not present at packetver 20211103):
 #   0BAF 6   packets2021_len_main enables it only for 20210317..20210330
 #   5395 12  no source at all: not in the client table, not in any upstream
@@ -1615,8 +1621,6 @@
 0C58 -1
 0C59 -1
 0C5A -1
-0C5B -1
-0C5C -1
 0C65 -1
 0C67 105
 0C71 -1
