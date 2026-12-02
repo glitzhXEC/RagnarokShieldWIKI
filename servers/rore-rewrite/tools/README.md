@@ -23,6 +23,24 @@ The wiki ships **sources only**: the live client folder (`RoRe_v6`) and the comp
 
 Python dependencies: `cryptography`, `pefile`, `capstone`.
 
+### 0.1 Runtime subset (copy only these)
+
+The relay runtime is **10 files**, listed in [`python/RUNTIME-MANIFEST.txt`](python/RUNTIME-MANIFEST.txt) and described in [`../rog-shield/07-openkore-integration.md`](../rog-shield/07-openkore-integration.md) §2.1:
+
+```text
+_paths.py  rore_build.py  rore_proto.py  patch70_q.py  patch86_q.py
+liveproof_vm.py  rslp_build.py  rore_client_side.py  rore_proxy3.py
+gen_synthetic_hwid.py
+```
+
+Optional: `test_client_side.py` (offline smoke test) and `start-rore.ps1` (launcher). Copy these next to `rore_proxy3.py`; do **not** copy the whole `python/` folder.
+
+### 0.2 Do not vendor
+
+`python/` also contains offline verifiers, RE/audit scripts and a fake server; `c-probes/`, `native/` and `grftool/` are separate toolsets. A runtime folder with ~36 `.py` files (or an `openkore-reference/` copy) is a red flag that the catalog was vendored wholesale.
+
+Do **not** ship: `c-probes/**`, `native/**`, `grftool/**`; the audit/RE scripts (`anti_cheat_map.py`, `build_audit.py`, `compare_game_folders.py`, `decode_rore_dat.py`, `disasm.py`, `dll_selfhash_verify.py`, `dump_slice.py`, `hash_manifest.py`, `patch_compare.py`, `rog_runtime_keys.py`, `sigscan.py`, `thor_list.py`, `xref.py`); the verification/probe scripts (`fake_server.py`, `liveproof_selftest.py`, `loopback_patch70.py`, `patch70_attest.py`, `protocol_ref.py`, `test_build.py`, `test_default_build.py`, `verify_patch43.py`, `verify_patch70.py`). `attest_proof.py` and `hwid_from_machine.py` are optional offline helpers, not relay runtime.
+
 Build the probes once from an **x86 Developer Prompt** (never commit the `.exe`):
 
 ```powershell

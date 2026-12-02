@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-12-02 - Runtime Manifest: Stop Whole-Folder Tool Copies
+
+- **Root cause:** `07` advertised `../tools/python/` as "Ready-to-Copy Files", so an agent copied the entire catalog (~36 `.py` files) plus audit/probe tools into the runtime folder. `07` now links the **10-file runtime subset** instead.
+- Added `07` **§2.1 Relay runtime subset** (10 required + 2 optional files, with roles), a **do-not-vendor** list (`c-probes`, `native`, `grftool`, audit/RE/verification scripts), and a machine-readable [`tools/python/RUNTIME-MANIFEST.txt`](servers/rore-rewrite/tools/python/RUNTIME-MANIFEST.txt).
+- Added `tools/README.md` **§0.1 Runtime subset** and **§0.2 Do not vendor**; a runtime folder with ~36 `.py` files (or an `openkore-reference/` copy) is now documented as a red flag.
+- Added the same rule to `servers/rore-rewrite/README.md` §5 and noted the runtime subset in `INDEX.md`.
+- The "spec-first" option is recorded in `07` §2.1: the role table plus `01`/`02`/`03` are the contract; equivalence is checked by §6.1 and the 15/15 / 22/22 regression.
+
 ## 2026-12-02 - Security: Redact Login/Account Frames; Sanitize Test Identities
 
 - **`rore_proxy3.py` wrote the full C2S frame hex to `frames_c2s.log`.** A `0x0064` login frame therefore stored the username and password in plaintext (hex), and `0x0436` stored AID/GID. The proxy now writes only the 2-byte opcode for `0x0064`/`0x0065`/`0x0ACF`/`0x0436` (C2S) and `0x0AC4`/`0x0AC5`/`0x006B` (S2C); the `map identity` line no longer prints AID/GID.

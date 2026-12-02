@@ -1,0 +1,34 @@
+# RoRe relay runtime manifest
+# Copy ONLY these files next to rore_proxy3.py.
+# Full context: 07-openkore-integration.md §2.1.
+#
+# Required (10 files):
+_paths.py
+rore_build.py
+rore_proto.py
+patch70_q.py
+patch86_q.py
+liveproof_vm.py
+rslp_build.py
+rore_client_side.py
+rore_proxy3.py
+gen_synthetic_hwid.py
+#
+# Optional (validation / launcher, not needed by the relay):
+# test_client_side.py
+# start-rore.ps1
+# hwid_from_machine.py      (only if you deliberately use a real-machine HWID)
+#
+# Do NOT copy into a runtime folder:
+#   ../c-probes/**            oracle probes (build separately, never ship)
+#   ../native/**              separate C port
+#   ../grftool/**             separate GRF tool
+#   audit / RE / verification scripts in this folder:
+#     anti_cheat_map.py, attest_proof.py, build_audit.py,
+#     compare_game_folders.py, decode_rore_dat.py, disasm.py,
+#     dll_selfhash_verify.py, dump_slice.py, fake_server.py,
+#     hash_manifest.py, liveproof_selftest.py, loopback_patch70.py,
+#     patch_compare.py, patch70_attest.py, protocol_ref.py,
+#     rog_runtime_keys.py, sigscan.py, test_build.py,
+#     test_default_build.py, thor_list.py, verify_patch43.py,
+#     verify_patch70.py, xref.py

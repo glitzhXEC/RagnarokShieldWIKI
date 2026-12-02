@@ -93,6 +93,7 @@
 - **Never run `RoRe_Client.exe` under a debugger or elevated parent shell** (`ParentKill`/`HolderWatch`).
 - **Never copy test DLLs into the real game directory** (`rog_shield\blacklist_dlls\` will quarantine them).
 - **Never reuse the same HWID while the real client is online** (kicks the live session).
+- **Relay runtime is 10 files** (see [`07` §2.1](rog-shield/07-openkore-integration.md#21-relay-runtime-subset-copy-these-10-files-not-the-whole-folder)). Do not vendor the whole `tools/python/` catalog (audit/RE/probe scripts) or `c-probes`/`native`/`grftool` into a runtime folder.
 - **Live relay tests** use a freshly generated synthetic HWID (`gen_synthetic_hwid.py`) and keep credentials out of the wiki; the account's first login binds the identity.
 - **`0x0C5B` LiveProof** is answered by the relay by default (`--no-liveproof` disables it) — **live safety is unproven**: three runs were kicked with `0x0C57 code 20` after ~4 m 40 s (`03` §7.8). The **body** is now correct offline (15/15 transcript), so the remaining unknown is server policy, not the packet. The **real client** answers it normally (`03` §7.2).
 - **`0x0C5C`** is a renderer-flag setter, not a challenge. Parse `dword[+4] & 7`, apply it to the next `RSMC`/`RSLP`, and send **no reply**.

@@ -2,7 +2,7 @@
 
 > **Status:** `PROVEN (Live)` on Patch 42, 57, and **86** — the 2026-12-01 Patch 86 run completed Login → Char (empty list) → create → Map → logout with a synthetic HWID and no `0x0C57` notices; `0x0C5B` was observed but not answered. Patch 70 remains `PROVEN (Offline Fake-Server + Live Login Path)`; the Patch 86 offline suite (`test_build.py --expect patch86`) and `patch86_q.py --selftest` (352/352) still pass. **Update 2026-12-02:** the real client's `RSLP` is decoded and the MAC derived ([`03` §5.4](03-control-plane-0c5x.md#54-rslp-answer-116-b)); with the corrected VM operand order the relay reproduces the real client's **transcript 15/15** and **MemCheck 22/22** offline ([`03` §7.9](03-control-plane-0c5x.md#79-offline-re-validation-after-the-alu-fix-2026-12-02)). Live acceptance of a relay's `0x0C5B` is still **unproven** (see the warning below).
 > **Scope:** Pure-Python `rog_shield` relay (`rore_proxy3.py`) ↔ **OpenKore** only, **no `RoRe_Client.exe` and no viewer** (viewer/roBrowser/wsproxy excluded).
-> **Ready-to-Copy Files:** [`../tools/openkore/`](../tools/openkore/) (`Send/Receive RagexeRE_2021_11_03.pm`, `recvpackets_rore.txt`, `charfix.pl` — **unchanged on Patch 86**) and [`../tools/python/`](../tools/python/) (`rore_build.py`, `rore_proto.py`, `rore_proxy3.py`, `rore_client_side.py`, `liveproof_vm.py`, `test_client_side.py`, `patch70_q.py`, `patch86_q.py` — **Patch 70 & 86**; `rore_proto.py` auto-selects the build from `AttestKey`).
+> **Runtime subset:** the relay needs only the **10 files** in §2.1; copy those, **not** the whole `tools/python/` catalog. OpenKore needs the four files in [`../tools/openkore/`](../tools/openkore/) (`Send/Receive RagexeRE_2021_11_03.pm`, `recvpackets_rore.txt`, `charfix.pl` — unchanged on Patch 86). `tools/python/` also ships offline verifiers, RE scripts and probes; see the **do-not-vendor** list in §2.1.
 >
 > **⚠ LIVE WARNING (2026-12-02) — answering `0x0C5B` is not proven safe.** Three relay runs that answered every LiveProof were disconnected with `0x0C57 code 20` + `0x0C53` after **4 m 22 s – 4 m 42 s**, right after the 3rd answer. The `RSLP` MAC/steps were correct, and the transcript is now reproducible offline (15/15); the open variable is **server policy** (time-based vs. transcript). Use a throwaway account, keep `0x0C57` decoding on, and read [`03` §7.8](03-control-plane-0c5x.md) before enabling it live.
 
@@ -53,7 +53,8 @@ OpenKore (XKore 0; serverType kRO_RagexeRE_2021_11_03)
   │   127.0.0.1:6911 (Char)
   │   127.0.0.1:6912 (Map)
   ▼
-rore_proxy3.py + rore_proto.py + rore_build.py + patch70_q.py + patch86_q.py
+rore_proxy3.py + rore_proto.py + rore_build.py + rore_client_side.py
+  + liveproof_vm.py + rslp_build.py + patch70_q.py + patch86_q.py + _paths.py
   │ - Auto-derives AttestKey (mode 2), DllSelfHash, exe/grf hashes, & |q= B from RoRe_v6/
   │   (Patch 70 / Patch 86 selected automatically from AttestKey)
   │ - Performs 48 B RSHS2 handshake + ChaCha20-Poly1305 + attestation (|q= / |sv=1 / |pramool=1)
@@ -73,7 +74,40 @@ RoRe Live Servers (35.186.213.204:22093 / :22592 / :23684)
 
 ---
 
-## 2. Minimal Diff Checklist (Clean OpenKore Checkout)
+## 2. Minimal Setup (Runtime Subset + OpenKore)
+
+### 2.1 Relay runtime subset (copy these 10 files, not the whole folder)
+
+The relay is **10 files** from [`../tools/python/`](../tools/python/):
+
+| File | Role |
+|---|---|
+| `_paths.py` | resolve the game folder / DLL / evidence dir |
+| `rore_build.py` | `AttestKey`, `DllSelfHash`, exe/grf hashes, build select |
+| `rore_proto.py` | X25519 + 48 B `RSHS2`, record layer, attestation, `RSHB`/`RSUP`/`RSMC` |
+| `patch70_q.py` / `patch86_q.py` | Patch 70/86 quote (`q`) variants (imported by `rore_proto.py`) |
+| `liveproof_vm.py` | `0x0C5B` decoder + 29-opcode VM (ALU first operand = destination) |
+| `rslp_build.py` | 116 B `RSLP` + `K2`/`RS-LP-2` MAC |
+| `rore_client_side.py` | LiveProof responder, PE memory/overlay, frame clock, HTTP config, session meta |
+| `rore_proxy3.py` | 3 listeners, IP rewrite, filters, `0x0C5C` apply, log redaction |
+| `gen_synthetic_hwid.py` | synthetic HWID / `p=` / `s_byte` |
+
+Optional (validation/launcher, not needed by the relay itself): `test_client_side.py` and
+`start-rore.ps1`.
+
+Machine-readable copy list: [`../tools/python/RUNTIME-MANIFEST.txt`](../tools/python/RUNTIME-MANIFEST.txt).
+
+> **Do not vendor the catalog.** `tools/python/` also contains offline verifiers, RE/audit
+> scripts and a fake server; `tools/c-probes/`, `tools/native/` and `tools/grftool/` are separate
+> toolsets. Copying the whole `tools/python/` directory (≈36 `.py` files) into a runtime folder is
+> a red flag that the catalog was vendored instead of the runtime subset. Only the 10 files above
+> (plus optional `test_client_side.py` / `start-rore.ps1`) belong next to `rore_proxy3.py`.
+
+> **Spec-first option:** the relay can be reimplemented instead of copied. The role table above plus
+> the protocol/control-plane pages (`01`, `02`, `03`) are the contract; equivalence is checked by
+> §6.1 and the 15/15 / 22/22 regression in [`03` §7.9](03-control-plane-0c5x.md#79-offline-re-validation-after-the-alu-fix-2026-12-02).
+
+### 2.2 OpenKore file checklist (clean checkout)
 
 1. Copy [`../tools/openkore/Receive/kRO/RagexeRE_2021_11_03.pm`](../tools/openkore/Receive/kRO/RagexeRE_2021_11_03.pm) → `src/Network/Receive/kRO/RagexeRE_2021_11_03.pm`
 2. Copy [`../tools/openkore/Send/kRO/RagexeRE_2021_11_03.pm`](../tools/openkore/Send/kRO/RagexeRE_2021_11_03.pm) → `src/Network/Send/kRO/RagexeRE_2021_11_03.pm`
@@ -81,7 +115,7 @@ RoRe Live Servers (35.186.213.204:22093 / :22592 / :23684)
 4. Copy [`../tools/openkore/charfix.pl`](../tools/openkore/charfix.pl) → `plugins/charfix/charfix.pl` (enable `charfix` **only** in `profiles/rore-rewrite/sys.txt` — never in global `control/sys.txt`, and exclude `profiles` when launching with `--control`)
 5. Add `[RoRe Classic Rewrite]` to `tables/servers.txt` pointing to `127.0.0.1:6910`.
 6. Generate a valid HWID JSON (`python tools/python/gen_synthetic_hwid.py --out rore-hwid.json`) — see [`02-attestation-and-hwid.md`](02-attestation-and-hwid.md) §4.
-7. Start `rore_proxy3.py` first, then start OpenKore (`XKore 0`).
+7. Start `rore_proxy3.py` from the runtime subset (§2.1) first, then start OpenKore (`XKore 0`).
 8. **Empty account:** load the `autocreate` plugin and set `autocreate 1`; **stand-still:** set `charfix_roam 0` and `charfix_chase 0` and start with `--ai=manual`.
 
 ---
