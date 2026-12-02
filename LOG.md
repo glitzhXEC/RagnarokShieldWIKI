@@ -1,5 +1,13 @@
 # Wiki Change Log
 
+## 2026-12-03 - Eternal-Origin: `moniter.enc` Solved; `oob.py` Answers `screencap`
+
+- **`moniter.enc` solved:** AES-256-GCM with a static 32-byte key, 12-byte random nonce, 16-byte tag, no AAD; blob is `nonce[12] || tag[16] || ciphertext`. Upload is `POST /screenshot` with `username`, `flag`, and `image`/`moniter.enc`. Documented in [`01` §4.5](servers/eternal-origin/playguard/01-playguard-and-hwban.md).
+- **Python helper updated:** `tools/openkore/eoPlayGuard/oob.py` now builds an all-black 1280×720 PNG, encrypts it with a pure-Python AES-256-GCM (stdlib only, no `cryptography`/`pycryptodome`), and uploads it when the monitor WS sends `screencap`. `PROVEN (Binary / Offline)`: checked against the FIPS AES-256 block vector + random GCM vectors, and a mock WS/HTTP server decrypts the upload to a valid PNG; live server acceptance is not yet observed.
+- **Reference plugin synced with the core:** `eoPlayGuard.pl` now defers `0x5561` + `0x5568` if `0x0283` (or a standalone 12 B `0x5562`) arrives before `0x0436`, accepts both key-frame orders, randomizes the periodic `0x5561` at 12-18 s like the watchdog, and clears the timer/key state on `serverDisconnect/success|fail`.
+- **Hwban key recovered:** `map_cache.grf` uses the same GCM shape with a different static key (32 bytes at `0x10125B98` XOR `A5×16`), `POST /screenshot`, boundary `----SkynetBoundary7MA4YWxkTrZu0gW`, `screenshot.enc`. Endpoint `168.222.20.58:8080`; the initial WS/auth frame is still unknown, so `--hwban` remains handshake-only. See [`01` §5.1](servers/eternal-origin/playguard/01-playguard-and-hwban.md).
+- Updated [`02`](servers/eternal-origin/playguard/02-openkore-integration.md) §1/§4.5/§5/§6/§7, the server status matrix, `INDEX.md`, and the tool READMEs.
+
 ## 2026-12-02 - Runtime Manifest: Stop Whole-Folder Tool Copies
 
 - **Root cause:** `07` advertised `../tools/python/` as "Ready-to-Copy Files", so an agent copied the entire catalog (~36 `.py` files) plus audit/probe tools into the runtime folder. `07` now links the **10-file runtime subset** instead.
@@ -183,7 +191,7 @@
 
 - Added [`servers/eternal-origin/playguard/02-openkore-integration.md`](servers/eternal-origin/playguard/02-openkore-integration.md): direct OpenKore (`XKore 0`) + `eoPlayGuard` plugin, full login/char/map sequence, `0x5560`/`0x5561`/`0x5568`, fake `profile_*`, `0x0BF6 -1`, `recvpackets_eo.txt`, OOB monitor/assist helper, and symptom-first troubleshooting.
 - Live-tested on 2026-11-27: login -> char -> map to `new_1-1.gat` with a synthetic HWID and fake CPU/RAM/disk; the server accepted the session.
-- Copied the live-tested plugin + table into [`servers/eternal-origin/tools/openkore/`](servers/eternal-origin/tools/openkore/): `eoPlayGuard/` (including pure-Perl `lib/Digest/SHA.pm` and precomputed `block1.txt`), `recvpackets_eo.txt`, `install.ps1`, and `README.md`.
+- Copied the live-tested plugin + table into [`servers/eternal-origin/tools/openkore/`](servers/eternal-origin/tools/openkore/): `eoPlayGuard/` (including pure-Perl `lib/Digest/SHA.pm`; `block1.txt` is generated locally from `PlayGuard.dll`), `recvpackets_eo.txt`, `install.ps1`, and `README.md`.
 - Added `tools/python/`: `eo_hwid.py`, `make_spoof_hwid.py`, `make_block1.py`, `compare_packets.py`; added `tools/powershell/capture_oob.ps1`.
 - Documented the `0x0BF6` missing-length fix (kRO emote pack list, OpenKore #3915), the `Utils::launchApp` OOB launch fix, and the remaining AES-256-GCM `moniter.enc` key/nonce gap.
 - Updated [`servers/eternal-origin/README.md`](servers/eternal-origin/README.md), [`servers/eternal-origin/tools/README.md`](servers/eternal-origin/tools/README.md), and [`INDEX.md`](INDEX.md).

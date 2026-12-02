@@ -28,7 +28,7 @@ git.
 
 | Path | Purpose |
 |---|---|
-| [`openkore/eoPlayGuard/`](openkore/eoPlayGuard/) | Live-tested plugin: `0x5564 -> 0x5567 + 0x5560`, `0x0283` phase swap, `0x5561`/`0x5568`, `0x0BF6`, OOB helper ([plugin README](openkore/eoPlayGuard/README.md)) |
+| [`openkore/eoPlayGuard/`](openkore/eoPlayGuard/) | Live-tested plugin: `0x5564 -> 0x5567 + 0x5560`, `0x0283` phase swap, initial `0x5561`/`0x5568` + periodic `0x5561` every 12-18 s, `0x0BF6`, OOB helper ([plugin README](openkore/eoPlayGuard/README.md)) |
 | [`openkore/recvpackets_eo.txt`](openkore/recvpackets_eo.txt) | kRO 2021-11-03 base + `0BF6 -1` (`0x0283` stays 6; plugin swaps to 34 on map) |
 | [`openkore/install.ps1`](openkore/install.ps1) | Copies the plugin/table, adds the server entry, `loadPlugins_list`, `debugPacket_exclude 0BF6`, and optionally `block1.txt`/HWID |
 | [`openkore/README.md`](openkore/README.md) | Install steps, server/config blocks, verification |
@@ -37,9 +37,10 @@ The plugin folder includes:
 
 - `eoPlayGuard.pl` (in-band frames, fake profile, OOB launch via `Utils::launchApp`)
 - `config.txt` (identity, `grf_a`, fake `profile_*`, OOB endpoints)
-- `oob.py` (monitor WS + Assist `/userconfig/load`)
+- `oob.py` (monitor WS + Assist `/userconfig/load` + fake `screencap` as an
+  AES-256-GCM `moniter.enc`; stdlib only)
 - `lib/Digest/SHA.pm` (pure-Perl SHA; OpenKore lacks `Digest::SHA`)
-- `block1.txt` (precomputed `SHA256(PlayGuard.dll)`)
+- `block1.txt` (generated locally from `PlayGuard.dll`; ignored by git, not shipped)
 - `servers-entry.txt`
 
 Private files (`hwid.txt`, `hwid_real.txt`, `packets.log`, `oob.log`) are not

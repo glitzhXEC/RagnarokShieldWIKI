@@ -34,6 +34,9 @@ my $hooks = Plugins::addHooks(
 	['Network::serverConnect/char', \&on_char_connect, undef],
 	['Network::serverConnect/charselect', \&on_char_connect, undef],
 	['Network::serverConnect/mapserver', \&on_map_connect, undef],
+	['serverDisconnect/success', \&on_disconnect, undef],
+	['serverDisconnect/fail', \&on_disconnect, undef],
+	['mainLoop_pre', \&on_main_loop, undef],
 );
 
 my %eo = (
@@ -53,6 +56,11 @@ my %eo = (
 	profile_cpu => 'AMD Ryzen 5 5600X',
 	profile_disk => 'SATA',
 	profile_drive => 'C',
+
+	# map session proof state
+	sid => undef,
+	session_key => undef,
+	next_5561 => 0,
 
 	# out-of-band channels seen in the live capture
 	oob_enabled => 1,
@@ -252,13 +260,39 @@ sub on_server_send {
 	if ($op == 0x0436) {
 		$eo{map_login_sent} = 1;
 		$eo{sent_5561} = 0;
+		$eo{sid} = undef;
+		$eo{session_key} = undef;
+		$eo{next_5561} = 0;
 		debug "[eoPlayGuard] map login (0x0436) sent\n", 'system';
+		# If the server's 0x0283 / 0x5562 key arrived before 0x0436,
+		# answer it now that the map login is on the wire.
+		if (defined $eo{a2} && !$eo{sent_5561}) {
+			eo_send_map_frames();
+			$eo{sent_5561} = 1;
+		}
 	}
 }
 
 sub on_map_connect {
 	# map-phase 0x0283 is the 34-byte key exchange, not account_id
 	$rpackets{'0283'} = { length => 34 };
+	$eo{sid} = undef;
+	$eo{session_key} = undef;
+	$eo{next_5561} = 0;
+}
+
+sub on_disconnect {
+	# Stop the 0x5561 timer and clear per-map state; the next connection
+	# starts a fresh session key/proof.
+	$eo{map_login_sent} = 0;
+	$eo{sent_5561} = 0;
+	$eo{sid} = undef;
+	$eo{session_key} = undef;
+	$eo{next_5561} = 0;
+	$eo{a2} = undef;
+	$eo{b2} = undef;
+	$eo{oob_assist_started} = 0;
+	$eo{oob_monitor_started} = 0;
 }
 
 sub on_pre {
@@ -271,6 +305,8 @@ sub on_pre {
 		handle_5564($msg);
 	} elsif ($sw eq '0283') {
 		handle_0283($msg);
+	} elsif ($sw eq '5562') {
+		handle_5562($msg);
 	} elsif ($sw eq '02EB') {
 		# map accept; the official client opens the monitor WS after this
 		start_oob('monitor');
@@ -342,6 +378,23 @@ sub handle_0283 {
 	}
 }
 
+# Some builds send the 12-byte 0x5562 frame standalone instead of embedding
+# it in the 34-byte 0x0283 wrapper.
+sub handle_5562 {
+	my $msg = shift;
+	return unless length($msg) >= 12;
+	my ($op, $len, $a2, $b2) = unpack('v v V V', substr($msg, 0, 12));
+	return unless $len == 12;
+	$eo{a2} = $a2;
+	$eo{b2} = $b2;
+	debug "[eoPlayGuard] standalone 0x5562 A=" . sprintf('%08X', $a2) .
+		" B=" . sprintf('%08X', $b2) . "\n", 'system';
+	if ($eo{map_login_sent} && !$eo{sent_5561}) {
+		eo_send_map_frames();
+		$eo{sent_5561} = 1;
+	}
+}
+
 sub cpu_token {
 	my $s = shift;
 	$s = '' unless defined $s;
@@ -389,13 +442,15 @@ sub eo_send_map_frames {
 		$sid = int(rand(0xFFFFFFFF));
 	}
 
-	my $key = uc(sha256_hex(
+	$eo{sid} = $sid;
+	$eo{session_key} = uc(sha256_hex(
 		$eo{hwid}
 		. sprintf('%08X', $eo{a2})
 		. sprintf('%08X', $eo{b2})
 		. 'PLAYSYNC'
 		. $eo{identity}
 	));
+	my $key = $eo{session_key};
 	my $tick = getTickCount() & 0xFFFFFFFF;
 	my $proof = uc(sha256_hex($key . sprintf('%08X', $tick) . 'SYNC'));
 
@@ -419,6 +474,36 @@ sub eo_send_map_frames {
 		. $mid
 		. $b2;
 	$messageSender->sendToServer($p68);
+
+	# PlayGuard's watchdog re-sends 0x5561 every 12-18 s; 0x5568 is
+	# first-time only.  Without this the session hits sync_challenge_timeout.
+	$eo{next_5561} = time + 12 + int(rand(7));
+}
+
+sub eo_send_5561 {
+	return unless defined $eo{a2}
+		&& defined $eo{sid}
+		&& defined $eo{session_key}
+		&& length($eo{hwid}) == 64;
+	my $tick = getTickCount() & 0xFFFFFFFF;
+	my $proof = uc(sha256_hex(
+		$eo{session_key} . sprintf('%08X', $tick) . 'SYNC'));
+	my $p61 = pack('v v', 0x5561, 0x90)
+		. pack('V', $eo{a2})
+		. pack('V', $eo{sid})
+		. $eo{hwid}
+		. pack('V', $tick)
+		. $proof;
+	$messageSender->sendToServer($p61);
+}
+
+sub on_main_loop {
+	return unless $eo{enabled} && $eo{sent_5561};
+	my $now = time;
+	if (!$eo{next_5561} || $now >= $eo{next_5561}) {
+		eo_send_5561();
+		$eo{next_5561} = $now + 12 + int(rand(7));
+	}
 }
 
 1;

@@ -7,10 +7,13 @@ two out-of-band channels seen in the live capture:
   1. Assist HTTP: POST http://<game-host>:3000/userconfig/load
      multipart/form-data: AID=<account id>, WorldName=<server name>
   2. Monitor WebSocket: GET /ws?user=<account> to 168.222.60.37:8080
-     (no token; keep the socket open, answer pings, log text commands)
+     (no token; keep the socket open, answer pings, answer `screencap`)
 
-It does NOT fake screenshots yet.  The Hwban/map_cache channel is optional and
-disabled by default because its message format was not captured.
+`screencap` is answered with a synthetic all-black PNG encrypted exactly like
+PlayGuard's `moniter.enc`: AES-256-GCM, no AAD, blob =
+nonce(12) || tag(16) || ciphertext, uploaded as multipart/form-data to
+POST /screenshot.  The Hwban/map_cache channel remains optional and only does
+the WS handshake because its initial auth frame was not captured.
 
 Run standalone for testing:
     python oob.py --user test --aid 1 --world "Eternal Origin Era" \
@@ -22,15 +25,177 @@ from __future__ import annotations
 import argparse
 import base64
 import os
+import re
 import select
 import socket
 import struct
 import sys
 import time
 import urllib.parse
+import zlib
 
 LOG = None
 QUIET = False
+
+# PlayGuard monitor (`moniter.enc`) and Hwban (`screenshot.enc`) keys.
+MONITOR_KEY = bytes.fromhex(
+    '2def63a892f3e85eb670fbc3c0c024ac2f0bb79ea74e8cdba09a2a52f8db62bf')
+MONITOR_BOUNDARY = '----PlayGuardMoniterBoundary7MA4YWxkTrZu0gW'
+HWBAN_KEY = bytes.fromhex(
+    'a3fcc6a157a2d1b052887e8b6203be1fcca4b4af66a8a8531a3ee3d04ed19be1')
+HWBAN_BOUNDARY = '----SkynetBoundary7MA4YWxkTrZu0gW'
+
+# --------------------------------------------------------------- AES-256-GCM
+_SBOX = [
+    0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
+    0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
+    0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,
+    0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,
+    0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,
+    0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,
+    0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,
+    0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,
+    0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,
+    0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,
+    0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,
+    0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,
+    0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,
+    0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,
+    0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,
+    0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16,
+]
+_RCON = [0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36]
+_R128 = 0xE1000000000000000000000000000000
+
+
+def _xtime(a: int) -> int:
+    a &= 0xFF
+    return ((a << 1) ^ (0x1B if a & 0x80 else 0)) & 0xFF
+
+
+def _sub_word(w: int) -> int:
+    return ((_SBOX[(w >> 24) & 0xFF] << 24) | (_SBOX[(w >> 16) & 0xFF] << 16)
+            | (_SBOX[(w >> 8) & 0xFF] << 8) | _SBOX[w & 0xFF])
+
+
+def _expand_key(key: bytes) -> list:
+    if len(key) != 32:
+        raise ValueError('AES-256 key must be 32 bytes')
+    w = list(struct.unpack('>8I', key))
+    for i in range(8, 60):
+        t = w[i - 1]
+        if i % 8 == 0:
+            t = ((t << 8) & 0xFFFFFFFF) | (t >> 24)
+            t = _sub_word(t) ^ (_RCON[i // 8 - 1] << 24)
+        elif i % 8 == 4:
+            t = _sub_word(t)
+        w.append((w[i - 8] ^ t) & 0xFFFFFFFF)
+    return w
+
+
+def _mix_column(a: int) -> int:
+    b0, b1, b2, b3 = (a >> 24) & 0xFF, (a >> 16) & 0xFF, (a >> 8) & 0xFF, a & 0xFF
+    t = b0 ^ b1 ^ b2 ^ b3
+    u = b0
+    b0 ^= t ^ _xtime(b0 ^ b1)
+    b1 ^= t ^ _xtime(b1 ^ b2)
+    b2 ^= t ^ _xtime(b2 ^ b3)
+    b3 ^= t ^ _xtime(b3 ^ u)
+    return ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3) & 0xFFFFFFFF
+
+
+def _encrypt_block(w: list, block: bytes) -> bytes:
+    s = list(struct.unpack('>4I', block))
+    for i in range(4):
+        s[i] ^= w[i]
+    for rnd in range(1, 14):
+        t = [0, 0, 0, 0]
+        t[0] = ((_SBOX[(s[0] >> 24) & 0xFF] << 24) | (_SBOX[(s[1] >> 16) & 0xFF] << 16)
+                | (_SBOX[(s[2] >> 8) & 0xFF] << 8) | _SBOX[s[3] & 0xFF])
+        t[1] = ((_SBOX[(s[1] >> 24) & 0xFF] << 24) | (_SBOX[(s[2] >> 16) & 0xFF] << 16)
+                | (_SBOX[(s[3] >> 8) & 0xFF] << 8) | _SBOX[s[0] & 0xFF])
+        t[2] = ((_SBOX[(s[2] >> 24) & 0xFF] << 24) | (_SBOX[(s[3] >> 16) & 0xFF] << 16)
+                | (_SBOX[(s[0] >> 8) & 0xFF] << 8) | _SBOX[s[1] & 0xFF])
+        t[3] = ((_SBOX[(s[3] >> 24) & 0xFF] << 24) | (_SBOX[(s[0] >> 16) & 0xFF] << 16)
+                | (_SBOX[(s[1] >> 8) & 0xFF] << 8) | _SBOX[s[2] & 0xFF])
+        s = [_mix_column(v) for v in t]
+        for i in range(4):
+            s[i] ^= w[rnd * 4 + i]
+    t = [0, 0, 0, 0]
+    t[0] = ((_SBOX[(s[0] >> 24) & 0xFF] << 24) | (_SBOX[(s[1] >> 16) & 0xFF] << 16)
+            | (_SBOX[(s[2] >> 8) & 0xFF] << 8) | _SBOX[s[3] & 0xFF])
+    t[1] = ((_SBOX[(s[1] >> 24) & 0xFF] << 24) | (_SBOX[(s[2] >> 16) & 0xFF] << 16)
+            | (_SBOX[(s[3] >> 8) & 0xFF] << 8) | _SBOX[s[0] & 0xFF])
+    t[2] = ((_SBOX[(s[2] >> 24) & 0xFF] << 24) | (_SBOX[(s[3] >> 16) & 0xFF] << 16)
+            | (_SBOX[(s[0] >> 8) & 0xFF] << 8) | _SBOX[s[1] & 0xFF])
+    t[3] = ((_SBOX[(s[3] >> 24) & 0xFF] << 24) | (_SBOX[(s[0] >> 16) & 0xFF] << 16)
+            | (_SBOX[(s[1] >> 8) & 0xFF] << 8) | _SBOX[s[2] & 0xFF])
+    for i in range(4):
+        t[i] ^= w[56 + i]
+    return struct.pack('>4I', *t)
+
+
+def _gf_mul(x: int, y: int) -> int:
+    z = 0
+    v = y
+    for i in range(128):
+        if (x >> (127 - i)) & 1:
+            z ^= v
+        v = (v >> 1) ^ _R128 if v & 1 else v >> 1
+    return z
+
+
+def _ghash(h: int, data: bytes) -> int:
+    y = 0
+    for off in range(0, len(data), 16):
+        block = data[off:off + 16].ljust(16, b'\0')
+        y ^= int.from_bytes(block, 'big')
+        y = _gf_mul(y, h)
+    y ^= len(data) * 8
+    return _gf_mul(y, h)
+
+
+def gcm_encrypt(key: bytes, nonce: bytes, plain: bytes):
+    """AES-256-GCM, no AAD.  Returns (ciphertext, 16-byte tag)."""
+    w = _expand_key(key)
+    h = int.from_bytes(_encrypt_block(w, b'\0' * 16), 'big')
+    mask = int.from_bytes(_encrypt_block(w, nonce + b'\0\0\0\1'), 'big')
+    ct = bytearray()
+    counter = 2
+    for off in range(0, len(plain), 16):
+        block = plain[off:off + 16]
+        ks = _encrypt_block(w, nonce + struct.pack('>I', counter))
+        ct.extend(a ^ b for a, b in zip(block, ks))
+        counter += 1
+    tag = _ghash(h, bytes(ct)) ^ mask
+    return bytes(ct), tag.to_bytes(16, 'big')
+
+
+def encrypt_screenshot(key: bytes, plain: bytes, nonce: bytes = None) -> bytes:
+    """PlayGuard blob: nonce(12) || tag(16) || ciphertext."""
+    nonce = nonce or os.urandom(12)
+    ct, tag = gcm_encrypt(key, nonce, plain)
+    return nonce + tag + ct
+
+
+_BLACK_PNG = None
+
+
+def black_png(width: int = 1280, height: int = 720) -> bytes:
+    """Small all-black RGB PNG; cached after the first call."""
+    global _BLACK_PNG
+    if _BLACK_PNG is None:
+        raw = (b'\x00' * (width * 3 + 1)) * height
+
+        def chunk(tag: bytes, data: bytes) -> bytes:
+            return (struct.pack('>I', len(data)) + tag + data
+                    + struct.pack('>I', zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+        _BLACK_PNG = (b'\x89PNG\r\n\x1a\n'
+                      + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+                      + chunk(b'IDAT', zlib.compress(raw, 9))
+                      + chunk(b'IEND', b''))
+    return _BLACK_PNG
 
 
 def log(msg: str) -> None:
@@ -84,6 +249,46 @@ def assist_post(host: str, port: int, aid: int, world: str, timeout: float = 5.0
     except OSError as exc:
         log(f'assist: failed: {exc}')
         return False
+
+
+# ---------------------------------------------------------- screenshot upload
+def screenshot_post(host: str, port: int, user: str, flag: int, blob: bytes,
+                    filename: str, boundary: str, timeout: float = 10.0):
+    """POST an encrypted screenshot as multipart/form-data to /screenshot."""
+    preamble = (
+        f'--{boundary}\r\n'
+        f'Content-Disposition: form-data; name="username"\r\n\r\n'
+        f'{user}\r\n'
+        f'--{boundary}\r\n'
+        f'Content-Disposition: form-data; name="flag"\r\n\r\n'
+        f'{int(flag)}\r\n'
+        f'--{boundary}\r\n'
+        f'Content-Disposition: form-data; name="image"; filename="{filename}"\r\n'
+        f'Content-Type: application/octet-stream\r\n\r\n'
+    ).encode('utf-8')
+    body = preamble + blob + f'\r\n--{boundary}--\r\n'.encode('ascii')
+    head = (
+        f'POST /screenshot HTTP/1.1\r\n'
+        f'Host: {host}:{port}\r\n'
+        f'Accept: */*\r\n'
+        f'Connection: close\r\n'
+        f'Content-Length: {len(body)}\r\n'
+        f'Content-Type: multipart/form-data; boundary={boundary}\r\n'
+        f'\r\n'
+    ).encode('ascii')
+    try:
+        s = socket.create_connection((host, port), timeout)
+        s.settimeout(timeout)
+        s.sendall(head + body)
+        try:
+            resp = s.recv(512)
+        except socket.timeout:
+            resp = b''
+        s.close()
+        status = resp.split(b'\r\n', 1)[0].decode('latin-1', 'replace') if resp else '(no response)'
+        return True, status
+    except OSError as exc:
+        return False, f'failed: {exc}'
 
 
 # ------------------------------------------------------------- websocket client
@@ -148,7 +353,10 @@ def _send_all(sock: socket.socket, data: bytes, timeout: float = 5.0) -> None:
         sent += n
 
 
-def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None:
+def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0,
+            user: str = '', upload_host: str = '', upload_port: int = 0,
+            aes_key: bytes = None, boundary: str = '',
+            filename: str = 'moniter.enc') -> None:
     buf = bytearray(initial)
     deadline = time.time() + minutes * 60
     last_ping = 0.0
@@ -216,6 +424,23 @@ def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None
                     txt = payload.decode('utf-8', 'replace')
                 except Exception:
                     txt = ''
+                if 'screencap' in txt.lower():
+                    match = re.search(r'"flag"\s*:\s*"?(\d+)', txt)
+                    flag = int(match.group(1)) if match else 0
+                    log(f'monitor: screencap command (flag={flag})')
+                    if aes_key and upload_host and upload_port and boundary:
+                        try:
+                            blob = encrypt_screenshot(aes_key, black_png())
+                            ok, status = screenshot_post(
+                                upload_host, upload_port, user, flag, blob,
+                                filename, boundary)
+                            log(f'monitor: POST /screenshot -> {status} '
+                                f'(flag={flag} enc={len(blob)})')
+                        except Exception as exc:
+                            log(f'monitor: screenshot failed: {exc}')
+                    else:
+                        log('monitor: screencap ignored (no upload target)')
+                    continue
                 if len(txt) > 200:
                     txt = txt[:200] + '...'
                 log(f'monitor: frame op={opcode} len={len(payload)} text={txt!r}')
@@ -223,7 +448,9 @@ def ws_loop(sock: socket.socket, initial: bytes, minutes: float = 120.0) -> None
                 log(f'monitor: frame op={opcode} len={len(payload)}')
 
 
-def ws_monitor(host: str, port: int, user: str, minutes: float) -> None:
+def ws_monitor(host: str, port: int, user: str, minutes: float,
+               aes_key: bytes = MONITOR_KEY, boundary: str = MONITOR_BOUNDARY,
+               filename: str = 'moniter.enc') -> None:
     path = '/ws?user=' + urllib.parse.quote(user, safe='')
     try:
         sock, rest = ws_connect(host, port, path)
@@ -232,7 +459,8 @@ def ws_monitor(host: str, port: int, user: str, minutes: float) -> None:
         return
     log(f'monitor: connected to {host}:{port} (idle keepalive)')
     try:
-        ws_loop(sock, rest, minutes)
+        ws_loop(sock, rest, minutes, user, host, port,
+                aes_key, boundary, filename)
     finally:
         try:
             sock.close()

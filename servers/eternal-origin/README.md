@@ -2,7 +2,7 @@
 
 > **Target:** Eternal-Origin (`Rag.exe` [Ragexe RE `2025-07-16` / `PACKETVER 20250716`] + `PlayGuard.dll` + disguised `map_cache.grf`)
 > **Verified Against Live Folder & Patcher Feed:** `<CLIENT_DIR>` (`Eternal-Origin`, 2026-12-01, local `rag.dat = 25` / remote **Patch 26 `0x1A`** content-only — updates `System\itemInfo_true.lub` & GRF Hash `A`)
-> **Scope:** `PlayGuard.dll` (`0x556x` side-channel protocol, `identity`, `HWID`, `0x5561` proof, `PGAS`, `PG-C=`, `moniter_ws`), `map_cache.grf` (`Hwban-V3`), `PACKETVER 20250716`, GRF v2 case study, and `rag.dat` decoding.
+> **Scope:** `PlayGuard.dll` (`0x556x` side-channel protocol, `identity`, `HWID`, `0x5561` proof + 12-18 s re-send, `PGAS`, `PG-C=`, `moniter_ws`), `map_cache.grf` (`Hwban-V3`), `PACKETVER 20250716`, GRF v2 case study, and `rag.dat` decoding.
 
 ---
 
@@ -34,8 +34,8 @@
 |---|---|---|
 | Login / Char / Map | `168.222.60.40:{6900, 6121, 5121}` | `PROVEN (Live)` — plaintext `data\bind_ip.xml` + live login/char/map captures |
 | Assist HTTP | `168.222.60.40:3000` | `PROVEN (Live)` (`/userconfig/load`, `/charconfig/load`) |
-| PlayGuard Monitor | `168.222.60.37:8080` | `PROVEN (Binary + Live)` (`GET /ws?user=<account>`; `moniter_shot` server-on-demand → `moniter.enc`) |
-| Hwban V3 (`map_cache.grf`) | `168.222.20.58:8080` | `PROVEN (Binary)` (`ws://{}:{}/ws?user={}`, startup worker `0x10004F10` → 4×32 B HWID + `screenshot.enc`) |
+| PlayGuard Monitor | `168.222.60.37:8080` | `PROVEN (Binary + Live)` (`GET /ws?user=<account>`, `POST /screenshot`; `moniter_shot` server-on-demand → `moniter.enc`) |
+| Hwban V3 (`map_cache.grf`) | `168.222.20.58:8080` | `PROVEN (Binary)` (`ws://{}:{}/ws?user={}`, `POST /screenshot`; startup worker `0x10004F10` → 4×32 B HWID + `screenshot.enc`) |
 
 ---
 
@@ -53,8 +53,8 @@
 | PlayGuard `0x5560` Login Preauth (`209 B`) | `PROVEN (Binary + Live)` | Builder `0x70527700`: HWID + `R/A/B` + SHA-256(`PlayGuard.dll`) + `"P0T2"` SHA-256 + `report_only` flag (`+0xD0`) |
 | PlayGuard `0x5562` / `0x5561` / `0x5568` | `PROVEN (Binary + Live)` | `0x5562` embedded at `0x0283+0x12`; `session_key` (`"PLAYSYNC"`), `0x5561` (`"SYNC"`), `0x5568` (`"SPEC"`) all solved; **confirmed NO RO game-packet encryption** |
 | PlayGuard `HWID` (`0x705252D0`) | `PROVEN (Binary + Live)` | 5-field SHA-256 (`VOL8\|MACS\|MACHINE_GUID\|NOSMBIOS\|CPU`); single best-scored adapter (`0x70552320`); SMBIOS falls through to `NOSMBIOS` (`0x70526231`) |
-| OpenKore Integration (`eoPlayGuard`) | `PROVEN (Live)` | Full login -> char -> map with synthetic HWID + fake `profile_*`; `0x0BF6 -1`, OOB monitor/assist helper; screenshot response still open |
-| `PGAS`, `PG-C=`, `moniter_ws`, `Assist`, `map_cache.grf` | `PROVEN (Binary)` | `playguard_assist.dat` (28 B `PGAS`), `PG-C=` (40×7 table, no HWID), `moniter.enc` (**AES-256-GCM**), Assist = UI settings sync, `map_cache.grf` = startup worker |
+| OpenKore Integration (`eoPlayGuard`) | `PROVEN (Live)` login->map; `PROVEN (Binary / Offline)` screencap responder | Full login -> char -> map with synthetic HWID + fake `profile_*`; `0x0BF6 -1`; OOB monitor/assist helper answers `screencap` with a black AES-256-GCM `moniter.enc` (mock-tested, live acceptance not yet observed) |
+| `PGAS`, `PG-C=`, `moniter_ws`, `Assist`, `map_cache.grf` | `PROVEN (Binary)` | `playguard_assist.dat` (28 B `PGAS`), `PG-C=` (40×7 table, no HWID), `moniter.enc` / `screenshot.enc` (**AES-256-GCM** keys + `nonce‖tag‖ct` layout recovered), Assist = UI settings sync, `map_cache.grf` = startup worker |
 
 ---
 

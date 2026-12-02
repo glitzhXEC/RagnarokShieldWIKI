@@ -2,6 +2,9 @@
 
 > **Status:** `PROVEN (Live)` - OpenKore completed Login -> Char -> Map on
 > 2026-11-27 with a synthetic HWID and the fake `0x5568` hardware profile.
+> The Python OOB helper (`oob.py`) answers a GM `screencap` with a synthetic
+> AES-256-GCM `moniter.enc`; that responder is `PROVEN (Binary / Offline)`
+> (binary key/layout + mock WS/HTTP test), not yet confirmed live.
 > **Scope:** Direct OpenKore (`XKore 0`) + the `eoPlayGuard` plugin + the
 > monitor/assist helper. Viewer/roBrowser/rOBrowser relays are excluded.
 > **Ready-to-Copy Files:** [`../tools/openkore/`](../tools/openkore/)
@@ -28,11 +31,12 @@ OpenKore (XKore 0, serverType kRO_RagexeRE_2021_11_03)
   |     0x0065 + 0x09A1 x3 + 0x0066
   |
   |-- map   168.222.60.40:5121
-  |     0x0436 + 0x5561 + 0x5568 + 0x007D
+  |     0x0436 + 0x5561 + 0x5568 + 0x007D + 0x5561 every 12-18 s
   |
   +-- OOB helper (oob.py)
         POST /userconfig/load  -> 168.222.60.40:3000
         WS /ws?user=<account>  -> 168.222.60.37:8080
+        POST /screenshot       -> 168.222.60.37:8080  (moniter.enc)
 ```
 
 There is no RO game-packet encryption, so no relay/proxy is required. The
@@ -54,8 +58,8 @@ client**, not for OpenKore.
 6. Create `<openkore>/plugins/eoPlayGuard/hwid.txt` — **MUST be 64 uppercase hex (`^[0-9A-F]{64}$`)**. **Never hand-write lowercase placeholders** (PlayGuard validates uppercase hex; sending lowercase causes a silent `Timeout on Account Server` after `S 5560` with no `0x0AC4` reply; `eoPlayGuard.pl` now normalizes with `uc()` and validates format on startup):
    - synthetic: `python servers/eternal-origin/tools/python/make_spoof_hwid.py --write hwid.txt --sync-openkore <openkore>/plugins/eoPlayGuard/hwid.txt`
    - real machine: `python servers/eternal-origin/tools/python/eo_hwid.py --write <openkore>/plugins/eoPlayGuard/hwid.txt`
-7. Keep `block1.txt` from the package (`PlayGuard.dll` unchanged through Patch 26). Regenerate after a
-   `PlayGuard.dll` patch:
+7. Generate `block1.txt` locally (it is ignored by git and not shipped; the installer
+   writes it from `-Dll`). Regenerate after a `PlayGuard.dll` patch:
    `python servers/eternal-origin/tools/python/make_block1.py --dll <Eternal-Origin>/PlayGuard.dll
    --write <openkore>/plugins/eoPlayGuard/block1.txt`.
 8. Keep `grf_a` in [`eoPlayGuard/config.txt`](../tools/openkore/eoPlayGuard/config.txt)
@@ -63,7 +67,7 @@ client**, not for OpenKore.
    `3a3135c1d5989f10685357d7422f515e6fbeda33cdc7d84c01eafc58319b9548`). Regenerate
    after any GRF or `System\itemInfo_true.lub` patch via
    `python servers/eternal-origin/tools/python/eo_grfhash.py --target <Eternal-Origin> --time 1`.
-9. Ensure Python 3 is in PATH for `oob.py`, or set `oob_python` to a full path.
+9. Ensure Python 3 is in PATH for `oob.py`, or set `oob_python` to a full path. `oob.py` is self-contained (stdlib only); AES-256-GCM for `moniter.enc` is implemented inside it.
 10. **Shared OpenKore install (multi-server):** When sharing one `openkore` checkout across multiple servers, **append/merge** `tables/servers.txt` and isolate per-server configs under `profiles/<slug>/` using `--control="profiles\<slug>;control" --sys=profiles\<slug>\sys.txt --logs=profiles\<slug>\logs` (see [`guides/openkore/01-multi-server-profiles.md`](../../../guides/openkore/01-multi-server-profiles.md)).
 
 Or run the installer (pass `-Profile eternal-origin` for multi-server layout; omit `-Profile` for a single-server checkout):
@@ -198,7 +202,21 @@ Credentials and the HWID stay local; do not commit `profiles/*/config.txt` or `h
   map**. The plugin swaps `%rpackets{'0283'}` per connection:
   `Network::serverConnect/master|char` -> 6,
   `Network::serverConnect/mapserver` -> 34.
-- The embedded `0x5562` is at frame `+0x12`; `A` at `+0x16`, `B` at `+0x1A`.
+- Map wrapper layout (34 B): `+0x00 u16 0x0283`, `+0x02 u32 account_id`
+  (live value redacted; this is **not** a length field),
+  `+0x06` a 12 B `0x5395` map-gate ack, `+0x12` the 12 B `0x5562`
+  (`A` at `+0x16`, `B` at `+0x1A`), and a 4 B tail at `+0x1E`
+  (live value redacted; not part of `0x5562`, purpose not identified).
+- Forcing 6 B on map splits the wrapper into fake standalone
+  `0x5395`/`0x5562` packets and leaves the 4 B tail in the stream. The
+  resulting tokenizer/parser warnings are followed by a map-stream desync;
+  the server can send `0x0081` type 3 (`Out of sync`) after about 90 s.
+  Keep 6 B only on login/char and force 34 B on map.
+- Ordering is tolerated in both directions: if `0x0283` (or a standalone
+  12-byte `0x5562`) arrives **before** `0x0436`, the plugin stores `A`/`B`
+  and sends `0x5561` + `0x5568` immediately after `0x0436`.
+- `0x5561` is re-sent on a random 12-18 s timer by the reference plugin;
+  `0x5568` is first-time only.
 - `session_key = SHA256(HWID + "%08X"(A) + "%08X"(B) + "PLAYSYNC" +
   identity).upper()`.
 - `0x5561` (144 B):
@@ -209,6 +227,15 @@ Credentials and the HWID stay local; do not commit `profiles/*/config.txt` or `h
 - `0x5568` (196 B):
   `A | S | tick | HWID[64] | fake_mid[52] | block2[64]`, with
   `block2 = SHA256(session_key + "%08X"(tick) + "SPEC").upper()`.
+- **Repeat `0x5561` every 12-18 s.** PlayGuard's watchdog
+  (`sub_7056AE30`) calls the `0x5561` sender (`sub_705625A0`) on a
+  12,000-18,000 ms random window while the challenge flag
+  (`byte_706DC360`) is set. The `0x5568` report is first-time only
+  (`dword_706EB090 == 1`); subsequent rounds send `0x5561` with a fresh
+  `GetTickCount`/proof. A one-shot `0x5561` triggers
+  `sync_challenge_timeout` (120 s normal / 180 s assist) and a
+  `0x0081` type 3 drop; the live OpenKore symptom was a kick about 90 s
+  after map entry.
 
 ### 4.3 Fake `0x5568` Hardware Profile
 
@@ -250,7 +277,12 @@ entry, so the tokenizer desyncs. The package adds:
 `$rpackets{'0BF6'} = {length => -1}` at `start3`. The harmless parser warning
 is hidden by `debugPacket_exclude 0BF6`.
 
-### 4.5 OOB Helper (`oob.py`)
+### 4.5 OOB Helper (`oob.py`, Monitor + Assist + `screencap`)
+
+> **Status:** `PROVEN (Binary / Offline)` for the screenshot path — the
+> AES-256-GCM key/layout comes from `PlayGuard.dll`, and the upload was
+> verified against a local mock WS/HTTP server. Live server acceptance of the
+> fake `moniter.enc` is not yet observed.
 
 - Started after the char connection (`/userconfig/load`) and after map accept
   `0x02EB` (monitor WS), matching the official local-port order.
@@ -258,15 +290,29 @@ is hidden by `debugPacket_exclude 0BF6`.
   `AID` + `WorldName` (`Eternal Origin Era`). This is UI settings sync, not
   anti-cheat.
 - Monitor: `GET /ws?user=<account>` to `168.222.60.37:8080`; keeps the
-  socket open, answers pings, logs text frames (`screencap`, `flag`).
+  socket open, answers pings, parses text frames.
+- **`screencap` is answered.** On a text frame containing `"screencap"`,
+  `oob.py` parses `"flag":N` and:
+  1. builds an all-black 1280×720 RGB **PNG** with stdlib `zlib`;
+  2. encrypts it with **AES-256-GCM** using the static key
+     `2def63a892f3e85eb670fbc3c0c024ac2f0bb79ea74e8cdba09a2a52f8db62bf`
+     (random 12-byte nonce, no AAD, 16-byte tag);
+  3. uploads the blob as `nonce[12] || tag[16] || ciphertext` to
+     `POST /screenshot` (`multipart/form-data; boundary=----PlayGuardMoniterBoundary7MA4YWxkTrZu0gW`),
+     fields `username`, `flag`, and `image` (`filename="moniter.enc"`,
+     `application/octet-stream`).
+- `oob.py` implements AES-256-GCM in pure Python (no `cryptography` or
+  `pycryptodome` dependency); it was checked against the FIPS AES-256 block
+  vector and random GCM vectors, and a mock WS/HTTP server decrypts the
+  uploaded blob to a valid PNG.
 - Launch on Windows uses OpenKore's own
   `Utils::launchApp(1, @cmd)` (`Win32::Process`). Do **not** use
   `system("start ...")`: `start` is a `cmd.exe` builtin and fails silently.
-- `screencap` is **logged but not answered**. `moniter.enc` is
-  AES-256-GCM (32-byte secret); the key/nonce/tag are not solved. Do not send
-  an unencrypted/zero-filled image.
 - Hwban (`168.222.20.58:8080`) was not connected by the official client in
-  the full login->map capture; `hwban_enabled` is off.
+  the full login->map capture; `hwban_enabled` only opens the WS handshake.
+  Its static key and upload shape are documented in
+  [`01-playguard-and-hwban.md`](01-playguard-and-hwban.md) §5.1, but the
+  initial WS/auth frame is still unknown.
 
 ---
 
@@ -284,6 +330,16 @@ Connecting to Map Server...
 [eoPlayGuard] OOB helper started (monitor)
 You are now in the game
 Your Coordinates: 57, 113
+```
+
+`plugins/eoPlayGuard/oob.log` (no credentials or HWID are logged):
+
+```text
+oob: start user_len=12 aid=... world='Eternal Origin Era'
+assist: POST /userconfig/load -> HTTP/1.1 200 OK
+monitor: connected to 168.222.60.37:8080 (idle keepalive)
+monitor: screencap command (flag=1)
+monitor: POST /screenshot -> HTTP/1.1 200 OK (flag=1 enc=...)
 ```
 
 `plugins/eoPlayGuard/packets.log` (op + length only):
@@ -307,6 +363,9 @@ R 02EB 13
 S 007D 2
 ```
 
+After the first `0x5561`, the same frame is re-sent every 12-18 s with a
+fresh `GetTickCount`/proof; `0x5568` is not repeated.
+
 Pass criteria: map entry, coordinates shown, no `Packet Tokenizer: Unknown
 switch`, and the map stream continues through `00B6`/`02C1`/`02D9`/`08CA`.
 The official map stream is 2,388 B / 87 packets when `0BF6` is framed.
@@ -326,19 +385,25 @@ The official map stream is 2,388 B / 87 packets when `0BF6` is framed.
 | `S 0064 -> R 5564 -> S 5567 -> S 5560` then `Timeout on Account Server` (no `0x0AC4`) | **HWID case/format mismatch** (most common: lowercase hex placeholder in `hwid.txt`) or stale `grf_a`/`block1`. HWID must be **64 uppercase hex** (`^[0-9A-F]{64}$`); regenerate with `make_spoof_hwid.py` or `eo_hwid.py` and re-run the preflight check. |
 | `Packet Parser: Unknown switch: 5564` | **Benign parser warning** — occurs even when `eoPlayGuard` already handled `0x5564` in `parseMsg/pre` (because OpenKore's stock `Receive` table has no handler for `5564`). Check `plugins/eoPlayGuard/packets.log`: if `S 5567` and `S 5560` were sent, the plugin IS working (optionally add `5564` to `debugPacket_exclude`). Only suspect plugin load failure if `packets.log` has no `S 5567`/`S 5560`. |
 | Login works, map fails at `0x0436` | `0x0436` must be 23 B (`a4 a4 a4 V2 C`), and `0x0283` must be 34 B on map; check the plugin phase swap. |
+| Map enters, then `Packet Parser: Unknown switch: 5395` / `5562` and `Out of sync with server` after ~90 s | `0x0283` was framed as 6 B on map. That splits the 34 B wrapper into fake `0x5395`/`0x5562` packets and leaves 4 B of padding in the map stream. Force `%rpackets{'0283'}=34` on the map connection; read `A`/`B` at `+0x16`/`+0x1A`. |
+| Map enters, then `0x0081` type 3 (`Out of sync`) after ~90-120 s with no parser/tokenizer warnings | Only the initial `0x5561` was sent. PlayGuard's watchdog re-sends `0x5561` every 12-18 s; `0x5568` is first-time only. Add a timer that sends a fresh `0x5561` (new `GetTickCount`/proof) every 12-18 s; do not re-send `0x5568`. |
 | Map enters but no actors/monsters | OpenKore serverType is 2021; 2025 actor layouts may differ. Check `debugPacket_received` and the `0x0B20`/`0x08CA` stream. |
-| `oob.log` missing | The helper was launched with `system("start ...")`. Use `Utils::launchApp` (already in the package), ensure Python is in PATH, and use absolute/valid script/log paths. |
+| `oob.log` missing | The helper was launched with `system("start ...")`. Use `Utils::launchApp` (already in the package), ensure Python 3 is in PATH, and use absolute/valid script/log paths. |
+| `screencap` in `oob.log` but no `POST /screenshot` line | The `oob.py` copy is old (pre-AES-GCM) or has no upload target. Use the packaged helper and check the line after `screencap command`. |
+| `monitor: POST /screenshot -> (no response)` | The upload uses the monitor host/port (`168.222.60.37:8080`). Verify `/screenshot` is reachable and a proxy is not rewriting the multipart boundary. |
 | Garbled system text | `serverEncoding Western` vs server text. Try `Thai` (server) or `Korean` (client). ASCII names are unaffected. |
-| `screencap` in `oob.log` but no image | AES-256-GCM key/nonce/tag unsolved. Do not send a fake ciphertext; capture a real `moniter.enc` request first. |
 
 ---
 
 ## 7. Open Questions
 
-- `moniter.enc` key material, nonce/IV, GCM tag placement, and whether the
-  server validates the image.
-- Hwban message format (4x32-char HWID / `screenshot.enc`); not observed in
-  the login->map capture.
+- Whether the monitor server validates screenshot dimensions/content. The
+  key, nonce, tag, and PNG format are solved; the fake image is intentionally
+  all-black.
+- Hwban initial WS/auth frame (4×32-char HWID + TPM signals) and its trigger.
+  The AES key, `/screenshot` path, boundary, and blob shape are known
+  ([`01` §5.1](01-playguard-and-hwban.md)), but the channel was not observed
+  in the login→map capture.
 - `0x5563` (244 B telemetry) and `0x5565` (8 B heartbeat) triggers.
 - `serverEncoding` / 2025 map actor layouts.
 - Skill list data for 2025 fourth-stage jobs (separate from PlayGuard).

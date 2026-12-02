@@ -44,6 +44,7 @@ profile_drive = C
 # Out-of-band channels (live capture).
 #   assist  : POST http://<assist_host>:3000/userconfig/load (AID, WorldName)
 #   monitor : WS GET /ws?user=<account> to 168.222.60.37:8080
+#             (also answers `screencap` with a fake AES-256-GCM moniter.enc)
 # Hwban handshake-only option is disabled: its message format is not captured.
 # ---------------------------------------------------------------------------
 oob_enabled = 1

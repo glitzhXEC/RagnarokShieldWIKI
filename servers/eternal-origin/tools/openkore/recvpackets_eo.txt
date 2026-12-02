@@ -1,6 +1,10 @@
 # Eternal-Origin (PACKETVER 20250716) receive-length table
 # Base: kRO Ragexe_2021_11_03 recvpackets.txt + measured overrides
 # 0x0283 is 6 here; eoPlayGuard swaps it to 34 during the map phase.
+# Map 0x0283 is a 34 B wrapper: u16 opcode | u32 account_id |
+# 12 B 0x5395 ack | 12 B 0x5562 key (A at +0x16, B at +0x1A) | 4 B tail.
+# The +0x02 field is the account id, not a length. On the map connection
+# force 34 B; 6 B is only correct on the login/char connections.
 # 0x0BF6 is variable (observed 10 B); kRO emote pack list (OpenKore #3915).
 0064 55
 0065 17
