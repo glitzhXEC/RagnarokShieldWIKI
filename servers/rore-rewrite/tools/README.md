@@ -64,7 +64,7 @@ All commands below are run from `servers\rore-rewrite\tools`.
 |---|---|---|
 | `liveproof_vm.py` | Full `0x0C5B` decoder (seed, Fisher-Yates opcode table, keystream) + 29-opcode VM + `assemble()` | Imported by `liveproof_selftest.py` |
 | `liveproof_selftest.py` | Assembles/encrypts test programs, executes them in real `rog_shield.dll` via `liveproof_probe.exe`, compares 15/15 vs Python model | `python python\liveproof_selftest.py --dll <patch70.dll> --fn-rva E4880` |
-| `rslp_build.py` | Builds 116-byte `RSLP` answer + cross-checks `RS-LP-S` seed & `RS-LP-1` MAC against DLL HMAC wrapper | `python python\rslp_build.py --selftest --dll <patch70.dll>` |
+| `rslp_build.py` | Builds a 116-byte `RSLP` answer; `RS-LP-S` seed; **both MAC forms** — sync `RS-LP-1` (selftest) and live `K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)` → `RS-LP-2` (verified 2/2 live) | `python python\rslp_build.py --selftest --dll <dll> --c2s <hex> --s2c <hex>` |
 
 ### C. Patch Auditing, Binary Diffing & Reverse Engineering
 | Script | Purpose | Example Command |
@@ -81,6 +81,12 @@ All commands below are run from `servers\rore-rewrite\tools`.
 | `sigscan.py` / `xref.py` | Wildcard signature scanner and string/RVA xref finder across patches | `python python\xref.py ...` |
 | `thor_list.py` | Lists files inside `.thor` patch packages | `python python\thor_list.py <file.thor>` |
 | `hash_manifest.py` | Generates SHA-256/size manifest of game binaries | `python python\hash_manifest.py` |
+
+### D. Live Runtime Memory & Session Keys
+
+| Script | Purpose | Example Command |
+|---|---|---|
+| `rog_runtime_keys.py` | Recovers a live `c2s`/`s2c` pair from a **frozen** guest RAM image by finding the established slot (`client_pub` at `+0x48`, `state=2`) and locating the rotating 64-byte per-slot key mask with the server-hello `Poly1305` tag oracle. No VA→PA translation and no process access. Procedure and limits: [`../rog-shield/08-runtime-memory-and-key-recovery.md`](../rog-shield/08-runtime-memory-and-key-recovery.md) | `python python\rog_runtime_keys.py --vmem <guest.vmem> --pub <client_pub_hex> --tag <server_tag_hex>` |
 
 ---
 
@@ -100,9 +106,9 @@ cmd /c '"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxil
 | `handshake_fake.c` | Baseline (`9e480bbd`) handshake harness driven by `python/fake_server.py` (baseline DLL only; use `loopback_patch70.py` for Patch 57/70/86) |
 | `liveproof_probe.c` | Calls LiveProof VM (`0x944C0` Patch 57 / `0xE4880` Patch 70 / `0x0EC880` Patch 86) with custom seed/header/blob |
 | `liveproof_trace.c` | Like `liveproof_probe.c` + hooks `BCryptHashData`/`BCryptFinishHash` and dumps opcode table |
-| `key_probe.c` | Calls `AttestKey` (`0xF7A50`) and HMAC wrapper (`0xF2920`) on Patch 70 DLL |
+| `key_probe.c` | Calls `AttestKey` (`0xF7A50` P70 / `0x100560` P86) and the HMAC wrapper (`0xF2920` P70 / `0x0FB450` P86). This is the oracle used by `rslp_build.py --selftest --dll <dll> --hmac-rva FB450 --c2s <hex> --s2c <hex>` to cross-check the **live `RSLP` MAC** (`K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)` → `"RS-LP-2"`) |
 | `attest_key_probe2.c` | Calls `AttestKey` at any specified RVA |
-| `rsmc_probe.c` | Probes `0x0C5A` MemCheck (`RSMC`) builder directly |
+| `rsmc_probe.c` | Probes the `0x0C5A` MemCheck (`RSMC`) builder directly. RVAs are now arguments (Patch 86 defaults: builder `EC180`, hmac `FB450`, cs `10B6928C`, slot `10B692A8`, send off); pass `[builder] [hmac] [cs] [slot] [send]` to override. Note: the builder hashes its own loaded image, so it reports the base `LoadLibrary` picked — the live client rebases the DLL to `0x68B30000` (34,182 relocs), which the Python relay reproduces with `rore_build.ClientImage.image_at()` |
 | `seal_vector.c` / `verify_vector.c` | Tests `seal()`, `verify()`, and `unseal()` on synthetic session slots |
 | `aead_trace.c` | Inline hook dumping AEAD key/nonce/AAD/ct/tag arguments |
 | `hwid_probe.c` / `hwid_trace.c` / `cpuid_probe.c` | Read-only local HWID / CPUID probes |

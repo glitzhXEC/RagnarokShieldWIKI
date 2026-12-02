@@ -116,6 +116,21 @@ _add_hook('mainLoop_pre', sub {
 	};
 });
 
+# CZ_PING (0x0B1C, 2 bytes). The real client sends "1c 0b" every ~35 s and the
+# server answers ZC_PING (0x0B1D). A session that never pings is dropped after
+# ~5 min with 0x0C57 code 20 ("Cannot connect. Please update or reinstall ...").
+# Send every 25 s so the server's liveness timer never expires.
+my $next_ping = 0;
+_add_hook('mainLoop_pre', sub {
+	return unless ($net && $messageSender && $net->getState() == Network::IN_GAME());
+	my $now = time;
+	return if ($now < $next_ping);
+	$next_ping = $now + 25;
+	eval {
+		$messageSender->sendToServer(pack('v', 0x0B1C));
+	};
+});
+
 # ---------------------------------------------------------------------------
 # Movement driver
 # ---------------------------------------------------------------------------

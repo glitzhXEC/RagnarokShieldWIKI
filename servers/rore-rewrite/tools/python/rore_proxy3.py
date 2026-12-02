@@ -30,6 +30,8 @@ FRAME_LOG_C2S = LOG_DIR / "frames_c2s.log"
 # Full hex of every 0x0C5B (LiveProof) frame.  frames.log truncates to 240 B,
 # which is shorter than a LiveProof blob (up to 0x1C + 0x200 bytes).
 LIVEPROOF_LOG = LOG_DIR / "liveproof.log"
+LIVEPROOF_ANSWER_LOG = LOG_DIR / "liveproof-answer.log"
+ANSWER_LIVEPROOF = os.environ.get("RORE_ANSWER_LIVEPROOF", "1") != "0"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 ROLE_LOGIN = 0
 ROLE_CHAR = 1
@@ -50,10 +52,10 @@ ANSWER_MEMCHECK = os.environ.get("RORE_ANSWER_MEMCHECK", "1") != "0"
 # bits matter to the server's headless check, but keep the claim consistent.
 # Constant on purpose: the server only sees this word inside the HMAC'd body and
 # cannot inspect this machine, so no real window is needed here.
-MEMCHECK_FLAGS = int(os.environ.get("RORE_MEMCHECK_FLAGS", "0x0E"), 16)
+MEMCHECK_FLAGS = int(os.environ.get("RORE_MEMCHECK_FLAGS", "0x07"), 16)
 KNOWN_PORTS = {22592: ROLE_CHAR, 28313: ROLE_CHAR, 23684: ROLE_MAP}
 LOCAL_PORTS = {ROLE_LOGIN: 6910, ROLE_CHAR: 6911, ROLE_MAP: 6912}
-SHIELD_CONTROL = set(range(0x0C50, 0x0C66))
+SHIELD_CONTROL = set(range(0x0C50, 0x0C66)) | {0x0C67}  # 0x0C67 = currency list (Zeny/CP/CC)
 
 
 def log(msg: str) -> None:
@@ -350,12 +352,23 @@ class Proxy3:
                         LIVEPROOF_LOG.parent.mkdir(parents=True, exist_ok=True)
                         with LIVEPROOF_LOG.open("a", encoding="utf-8") as fh:
                             fh.write(f"{time.time():.3f} {len(plain)} {plain.hex()}\n")
-                        log(
-                            f"{ROLE_NAMES[role]} liveproof 0x0C5B captured "
-                            f"(len={len(plain)}; not answered yet)"
-                        )
+                        log(f"{ROLE_NAMES[role]} liveproof 0x0C5B captured (len={len(plain)})")
                     except OSError as e:  # noqa: BLE001
                         log(f"{ROLE_NAMES[role]} liveproof capture failed: {e!r}")
+                    if ANSWER_LIVEPROOF:
+                        try:
+                            ans = session.answer_liveproof(plain)
+                            if ans is not None:
+                                log(f"{ROLE_NAMES[role]} liveproof 0x0C5B answered len={len(ans)}")
+                                try:
+                                    with LIVEPROOF_ANSWER_LOG.open("a", encoding="utf-8") as fh:
+                                        fh.write(f"{time.time():.3f} {len(ans)} {ans.hex()}\n")
+                                except OSError:
+                                    pass
+                            else:
+                                log(f"{ROLE_NAMES[role]} liveproof 0x0C5B not answered (bad shape)")
+                        except Exception as e:  # noqa: BLE001
+                            log(f"{ROLE_NAMES[role]} liveproof answer failed: {e!r}")
                     continue
                 if pid in SHIELD_CONTROL:
                     log(f"{ROLE_NAMES[role]} shield control 0x{pid:04X} dropped")
@@ -510,3 +523,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -1,5 +1,23 @@
 # Wiki Change Log
 
+## 2026-12-02 - LiveProof Relay Test: Answering `0x0C5B` Kicked at ~4m40s (Live Warning)
+
+- Three relay runs that answered **every** `0x0C5B` were disconnected with `0x0C57 code 20` + `0x0C53` after **4 m 22 s – 4 m 42 s** (3rd answer each). The real client never received code 20 in a 31.5 min capture. Cause remains **open** (time-based vs. transcript).
+- `RSLP` MAC/steps are correct, but the transcript is not reproducible from the files: programs also read the session identity (`0x15D4704` AID, `0x15D4708` charID, `0x15D470C` map name, flags) **and runtime pointers** (`0x15D4728`). Overlaying AID/GID/map/flags raised the offline match from 0/15 to only 3/15.
+- `CZ_PING` (`0x0B1C`, 2 B) / `ZC_PING` (`0x0B1D`): the real client pings ~every 35 s and is ponged (14 pongs in the plaintext ring); the relay sent 12 pings and received **0** pongs. `0x035F` (position) and `0x0368` (actor info) are other client-only periodic packets.
+- Live DLL base is **ASLR per launch** (`0x6D7A0000` in the 03:33 memory dump) — only RVAs are stable.
+- Added a **live warning** at the top of [`03`](servers/rore-rewrite/rog-shield/03-control-plane-0c5x.md) and [`07`](servers/rore-rewrite/rog-shield/07-openkore-integration.md), the [`README`](servers/rore-rewrite/README.md) status matrix, new §7.8, and rows 34–39 in [`06`](servers/rore-rewrite/rog-shield/06-corrections-and-pitfalls.md).
+
+## 2026-12-02 - Live Patch 86 Session Fully Decrypted: Runtime Key Mask, Corrected `0x0C5x`
+
+- Recovered the live record-layer keys from the running client's own memory slot and decrypted a real map connection end to end: attestation frame (252 B), `0x008E "RoRe Classic Rewrite"`, `0x0091 "prontera.gat"`, `0x0C59`, and 11 live `0x0C5x` questions with their answers (3 × `RSHB`, 3 × `RSUP`, 3 × `RSMC`, 2 × `RSLP`, all `status=0`).
+- Added [`08-runtime-memory-and-key-recovery.md`](servers/rore-rewrite/rog-shield/08-runtime-memory-and-key-recovery.md): measured live slot layout, proof that `+0x08`/`+0x28` are **zeroed** after the handshake, the exact per-slot 64-byte `BCryptGenRandom` mask (`stored = true ^ mask64`, delta-flipped on every call, rotates ~1/s), the `server_tag` oracle used to find the mask without any VA→PA translation, and the limits (per-connection; consistent suspend snapshot required).
+- Corrected [`01`](servers/rore-rewrite/rog-shield/01-architecture-and-protocol.md) §2.5 (exact mask algorithm) and §4 (rebasing + zeroed-field caveats); [`03`](servers/rore-rewrite/rog-shield/03-control-plane-0c5x.md) (status, `0x0C50` is a 42 B unit-name broadcast not a "tick", added `0x0C5C`, **correct `RSLP` MAC = `K2`/`RS-LP-2`**, new §7 with decrypted samples, HMAC verification and §7.6 VM memory reads); [`06`](servers/rore-rewrite/rog-shield/06-corrections-and-pitfalls.md) (rows 24–33); [`patch-86`](servers/rore-rewrite/rog-shield/patches/patch-86-783a6b6f.md) §10.
+- Verified independently that `AttestKey = 2a41b6fe…`, `exe_hash`, `grf_hash`, `DllSelfHash` and the `RSHB`/`RSMC`/`RSUP` HMAC layouts are correct for Patch 86. **`RSLP` MAC solved** from the Patch 86 binary (`0x0FBE80`): `K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c)`, tag = `HMAC(K2,"RS-LP-2"‖cpub‖spub‖ans[0:84])` — verified 2/2 on the decrypted live answers; the documented `"RS-LP-1"`/`AttestKey` form is the binary's unused sync branch.
+- Cross-linked from [`README.md`](servers/rore-rewrite/README.md) and [`INDEX.md`](INDEX.md). No credentials, real HWIDs, `p=` values, keys or raw captures were added (SCHEMA §1, Sanitization).
+- Follow-up (same day, local `RoRe_v6` re-patched to `patch_id 92`, `rog_shield.dll` still `783a6b6f`): decoded both live `0x0C5B` programs — they read fixed `RoRe_Client.exe` `.data`/`.text` addresses; an offline re-run with the file image reproduces `status=0` and the exact step counts (49/42) but the transcript depends on runtime `.data` globals, so it is not reproducible from the build alone (`03` §7.6).
+- **Second full capture (31.5 min, login → map)** decrypted end to end: 319 C2S / 2,067 S2C frames, **63/63 answer MACs valid** (including 15 `RSLP` with the `K2` formula), VM steps reproduced 15/15, plus new opcodes `0x0C52` (42 B unit name) and `0x0C5C` (8 B) documented in `03` §1 / §7.7.
+
 ## 2026-12-01 - OpenKore Profile Docs: Full Stock Utility Lists, Mode B Caveats, & Installer Notes
 
 - Aligned the Eternal-Origin integration step 4 and package READMEs with the full stock-utility `loadPlugins_list` (adds `OTP`, `LatamChecksum`, `AdventureAgency`, `LATAMTranslate` alongside `reconnect`) instead of a minimal `eoPlayGuard`-only list.

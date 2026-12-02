@@ -1,8 +1,10 @@
 # 07 — OpenKore Integration & Troubleshooting (No DLL, No Viewer)
 
-> **Status:** `PROVEN (Live)` on Patch 42, 57, and **86** — the 2026-12-01 Patch 86 run completed Login → Char (empty list) → create → Map → logout with a synthetic HWID and no `0x0C57` notices; `0x0C5B` was observed but not answered. Patch 70 remains `PROVEN (Offline Fake-Server + Live Login Path)`; the Patch 86 offline suite (`test_build.py --expect patch86`) and `patch86_q.py --selftest` (352/352) still pass.
+> **Status:** `PROVEN (Live)` on Patch 42, 57, and **86** - the 2026-12-01 Patch 86 run completed Login → Char (empty list) → create → Map → logout with a synthetic HWID and no `0x0C57` notices; `0x0C5B` was observed but not answered. Patch 70 remains `PROVEN (Offline Fake-Server + Live Login Path)`; the Patch 86 offline suite (`test_build.py --expect patch86`) and `patch86_q.py --selftest` (352/352) still pass. **Update 2026-12-02:** the real client's `RSLP` was decrypted and its MAC key derivation recovered ([`03` §5.4](03-control-plane-0c5x.md#54-rslp-answer-116-b)). The relay can now answer `0x0C5B` (`RORE_ANSWER_LIVEPROOF`, on by default) — but **live safety is unproven** (see the warning below).
 > **Scope:** Pure-Python `rog_shield` relay (`rore_proxy3.py`) ↔ **OpenKore** only (viewer/roBrowser/wsproxy excluded).
-> **Ready-to-Copy Files:** [`../tools/openkore/`](../tools/openkore/) (`Send/Receive RagexeRE_2021_11_03.pm`, `recvpackets_rore.txt`, `charfix.pl` — **unchanged on Patch 86**) and [`../tools/python/`](../tools/python/) (`rore_build.py`, `rore_proto.py`, `rore_proxy3.py`, `patch70_q.py`, `patch86_q.py` - **Patch 70 & 86**; `rore_proto.py` auto-selects the build from `AttestKey`).
+> **Ready-to-Copy Files:** [`../tools/openkore/`](../tools/openkore/) (`Send/Receive RagexeRE_2021_11_03.pm`, `recvpackets_rore.txt`, `charfix.pl` - **unchanged on Patch 86**) and [`../tools/python/`](../tools/python/) (`rore_build.py`, `rore_proto.py`, `rore_proxy3.py`, `patch70_q.py`, `patch86_q.py` - **Patch 70 & 86**; `rore_proto.py` auto-selects the build from `AttestKey`).
+>
+> **⚠ LIVE WARNING (2026-12-02) — answering `0x0C5B` is not proven safe.** Three relay runs that answered every LiveProof were disconnected with `0x0C57 code 20` + `0x0C53` after **4 m 22 s – 4 m 42 s**, right after the 3rd answer. The `RSLP` MAC/steps were correct; the transcript cannot be reproduced exactly from the files (session identity + runtime pointers). The cause is still open (time-based vs. transcript). Use a throwaway account, keep `0x0C57` decoding on, and read [`03` §7.8](03-control-plane-0c5x.md) before enabling it live.
 
 ---
 
@@ -22,7 +24,9 @@ rore_proxy3.py + rore_proto.py + rore_build.py + patch70_q.py + patch86_q.py
   │   (Patch 70 / Patch 86 selected automatically from AttestKey)
   │ - Performs 48 B RSHS2 handshake + ChaCha20-Poly1305 + attestation (|q= / |sv=1 / |pramool=1)
   │ - Answers 0x0C54 (RSHB), 0x0C58 (RSUP, status=2), 0x0C5A (RSMC) before forwarding
-  │ - Captures 0x0C5B (LiveProof) to liveproof.log; does not answer it yet
+  │ - Answers 0x0C5B (LiveProof) with a VM-built RSLP when RORE_ANSWER_LIVEPROOF is on
+  │   (K2 = HMAC(AttestKey,"RS-LP-K2"‖c2s‖s2c) → "RS-LP-2"). Default ON, but live
+  │   safety is unproven: 3 relay runs were kicked at ~4m40s — see the warning above.
   │ - Rewrites 0x0AC4 / 0x0AC5 server IPs to 127.0.0.1:6911 / :6912
   │ - Translates RoRe map-entry packets (0x0B18 / 0x0091) for OpenKore
   ▼
@@ -52,6 +56,7 @@ Key changes over stock kRO `2021-11-03`:
 - **Register RoRe / shield packets** (prevents `Unknown switch` stream desync):
   - `0AF5` (8 B), `07EF` (8 B), `0A80` (6 B), **`0B04` (190 B — guessing 90 B desyncs the whole stream!)**, `0B6E` (14 B cash shop).
   - `0C50`, `0C54`, `0C58`, `0C59`, `0C5A`, `0C65`, `0BF6` → no-op `rore_custom_0c5x` (variable `-1`).
+  - `0C5B` / `0C5C` (defensive) → same no-op. The relay currently **drops every `0x0C50..0x0C65`** frame after answering, so OpenKore never sees them; register them anyway in case the relay ever forwards (a bare `0x0C5C` would otherwise print `Unknown switch: 0C5C`).
   - `0C57` → `rore_server_notice` (unpacks `u16 code` + ASCII text and logs warning so operators immediately see `code 4/9/13/15/16/17`).
 - **Fix 2021 "entry 11" actor layouts (`09FF` `actor_exists` & `09FD` `actor_moved`):**
   - RoRe encodes `weapon` and `shield` as **4-byte (`V2`)** instead of stock 2-byte shorts; without this override, coordinates and actor names decode as garbage.
@@ -84,7 +89,7 @@ Base: `tables/kRO/Ragexe_2021_11_03/recvpackets.txt` (1,584 entries) + **16 meas
 | `0AF9` | `6` | `8` | `ROPLAY_MOB_HP_WATCH` |
 | `0BB5` | — | `10` | Custom fixed |
 | `0BF6` | — | `-1` | Variable custom |
-| `0C50` / `0C54` / `0C57` / `0C58` / `0C59` / `0C5A` / `0C65` | — | `-1` | `rog_shield` `0x0C5x` control family (`u16` length at `+2`) |
+| `0C50` / `0C54` / `0C57` / `0C58` / `0C59` / `0C5A` / `0C5B` / `0C5C` / `0C65` | — | `-1` | `rog_shield` `0x0C5x` control family (`u16` length at `+2`); `0C5B`/`0C5C` added defensively (see §3.1) |
 | `0C71` | — | `-1` | `STORAGE_TAB_COUNTS` (variable) |
 | `0C73` | — | `5` | `ACK_STORAGE` |
 | `524F` | — | `6` | Custom fixed |
@@ -233,6 +238,7 @@ Your Coordinates: 53, 111
 ```
 - No `0x0C57` notice (no code 4/9/15/16/17).
 - `rore_proxy3.py` logs `map liveproof 0x0C5B captured (len=187; not answered yet)` during the map session; the test logged out shortly after the capture with no kick observed.
+- **2026-12-02:** the real client answers every `0x0C5B` (`RSLP status=0`, 2/2 in a 3.5 min capture) and its MAC uses `K2` ([`03` §5.4](03-control-plane-0c5x.md#54-rslp-answer-116-b)). The program reads fixed `RoRe_Client.exe` `.data`/`.text` addresses; step counts are reproducible offline but the transcript depends on runtime globals ([`03` §7.6](03-control-plane-0c5x.md#76-what-the-live-liveproof-programs-actually-read)).
 
 ---
 
@@ -249,5 +255,53 @@ Your Coordinates: 53, 111
 | `0x0C57 code 13` (`no renderer present`) | `RSMC` `flags` was `0`; set `RORE_MEMCHECK_FLAGS=0x0E` (DX7) or `0x0D` (DX9) |
 | Map loads, but no players/monsters appear | `0x007D` (`CZ_NOTIFY_ACTORINIT`) landed too early — ensure `charfix.pl` is loaded |
 | Map drops after ~80 s – 6 min while idle/paused | Missing `0x0360` tick every 10 s — ensure `charfix.pl` `mainLoop_pre` hook is active |
-| `Unknown switch` / garbled actor names or coords | Check `recvpackets_rore.txt` overrides (`0B04` 190 B, `0C5x -1`) and `09FF`/`09FD` entry-11 layouts in `RagexeRE_2021_11_03.pm` |
-| `0x0C5B` LiveProof received live | Observed 2026-12-01: 187 B on the map connection. The relay captures it to `liveproof.log` but does not answer; staying in map may kick after the VM timeout. Exit before it or implement `RSLP` (see [`03-control-plane-0c5x.md`](03-control-plane-0c5x.md) §5). |
+| `Unknown switch` / garbled actor names or coords | Check `recvpackets_rore.txt` overrides (`0B04` 190 B, `0C5x -1`, `0C67 105`) and `09FF`/`09FD` entry-11 layouts in `RagexeRE_2021_11_03.pm`. `Unknown switch: 0C67` is the RoRe currency list (`Zeny`/`CP`/`CC`): the relay now drops it (`0x0C50..0x0C65` + `0x0C67`); if you use another transport, register `0C67 105` |
+| `0x0C5B` LiveProof received live | Observed 2026-12-01 (187 B) and 2026-12-02 (178/221 B). The relay answers it by default (`RORE_ANSWER_LIVEPROOF=0` disables) — **but live safety is unproven**: 3 runs were disconnected with `0x0C57 code 20` after ~4 m 40 s ([`03` §7.8](03-control-plane-0c5x.md)). If that happens, turn answering off first and investigate before retrying. |
+
+---
+
+## 8. Detection Surface & Risk Model (XKore 0)
+
+> **Status:** `INFERRED` from the Patch 86 binary analysis and the two live sessions. Only the server-side
+> policy is unverified; everything below about *what cannot run* follows from the architecture.
+
+### 8.1 What disappears when the official client is not running
+
+Every client-side anti-cheat in `rog_shield.dll` executes **inside `RoRe_Client.exe`**. With XKore 0 there
+is no client process, so none of it runs:
+
+| Client-side check | Why it cannot fire |
+|---|---|
+| BotWatch W1–W15 (module census, hook map, input-vs-action, window messages, RDP/screen viewers) | no game process to inspect |
+| `PROCESS_VM_READ` / handle-holder / thread audit, `ParentKill` | nothing opens a handle to the game |
+| Global `WH_KEYBOARD_LL` / `WH_MOUSE_LL` hooks, key blocking | never installed |
+| DLL/module scan, `DllSelfHash`, proxy-DLL rejection (`d3d9.dll`/`dinput.dll`) | the DLL is never loaded |
+| Loopback / XKore detection (`GetExtendedTcpTable`, port 6901) | it scans from *inside* the client; there is no client |
+| `RSMC` live-process digests, frame counter, `EnumWindows` renderer flags | nothing to measure |
+| Discord forensics / `evidence.txt` uploads | no telemetry process |
+
+### 8.2 What still sees you (server side)
+
+| Server check | Relay status | Residual risk |
+|---|---|---|
+| 48 B `RSHS2` + `AttestKey` proof + `\|q=` + HWID recompute | works (`rore_proxy3.py`) | needs the current `rog_shield.dll` + `RoRe_Client.exe` on disk for `B`/digests |
+| `0x0C54` heartbeat → `RSHB` | works | timing must stay under the server window |
+| `0x0C58` unitpos → `RSUP` | works with `status=2` | **always** `status=2`; a server-side heuristic could flag it |
+| `0x0C5A` memcheck → `RSMC` | works from file images | relay reports the **preferred** base (`0x10000000`); the real client was **rebased** (`0x68B30000`) and reported `flags=0x07`, the relay uses `0x0E` |
+| `0x0C5B` liveproof → `RSLP` | MAC known; body only 3/15 | the server can recompute **steps**, but the **transcript** needs the live identity struct + runtime pointers. Three relay runs that answered were kicked at ~4 m 40 s (cause open) — `03` §7.6 / §7.8 |
+| Behaviour / cadence | — | no movement, fixed 10 s ticks, identical answers: a server-side statistical check is the least-understood surface |
+| Account / identity | — | HWID is bound on first login; running the relay while the real client is online on the same HWID kicks the live session |
+
+### 8.3 Practical risk notes
+
+- **No client-side detection is a real advantage, but it is not invisibility.** The server still validates
+  attestation, heartbeat, unitpos and memcheck; the only way to learn the rest is a live test.
+- **RSLP is the only challenge the relay cannot fully fake** (transcript). Whether that matters depends on
+  server policy — the binary cannot answer it.
+- **Never run relay and official client simultaneously on the same account/HWID** (documented kick).
+- **Identity consistency**: one synthetic HWID per account, no reuse across accounts, avoid login bursts
+  (the receiver waits 300 s on `0x083E`).
+- **Rules/ToS**: anti-cheat evasion can violate the server's rules regardless of technical feasibility;
+  treat that as a separate, non-technical risk.
+- **Instrument everything**: keep `rog_shield.log`-style logs and the `0x0C57` notice decoder so a kick
+  names the exact check that failed (code 4/9/11/13/15/16/17).

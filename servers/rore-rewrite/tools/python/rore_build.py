@@ -73,6 +73,52 @@ class ClientImage:
     def sha256_at(self, rva: int, n: int) -> bytes:
         return hashlib.sha256(self.read(rva, n)).digest()
 
+    # -- loaded-image view (for MemCheck / LiveProof) ------------------------
+    def image(self) -> bytes:
+        """Full SizeOfImage image at the preferred base (headers + sections)."""
+        cached = getattr(self, "_image", None)
+        if cached is not None:
+            return cached
+        pe = self.pe
+        img = bytearray(pe.size_image)
+        size_hdr = struct.unpack_from("<I", pe.data, struct.unpack_from("<I", pe.data, 0x3C)[0] + 4 + 20 + 0x3C)[0]
+        img[:min(size_hdr, len(pe.data))] = pe.data[:min(size_hdr, len(pe.data))]
+        for s in pe.sections:
+            raw = pe.data[s["raw"]:s["raw"] + s["rawsize"]]
+            img[s["va"]:s["va"] + len(raw)] = raw
+        self._image = bytes(img)
+        return self._image
+
+    def image_at(self, base: int) -> bytes:
+        """Loaded image at `base`, with base relocations applied (loader-style)."""
+        img = bytearray(self.image())
+        delta = (base - self.pe.image_base) & 0xFFFFFFFF
+        if delta:
+            apply_relocations(img, delta, self.pe.reloc_rva, self.pe.reloc_size)
+        return bytes(img)
+
+
+def apply_relocations(img: bytearray, delta: int, reloc_rva: int, reloc_size: int) -> int:
+    """Apply IMAGE_REL_BASED_HIGHLOW entries (`img` is modified in place)."""
+    if not reloc_size:
+        return 0
+    done = 0
+    p, end = reloc_rva, reloc_rva + reloc_size
+    while p + 8 <= end and p + 8 <= len(img):
+        page, block = struct.unpack_from("<II", img, p)
+        if block < 8:
+            break
+        for q in range(p + 8, min(p + block, len(img)), 2):
+            ent = struct.unpack_from("<H", img, q)[0]
+            if (ent >> 12) == 3:
+                rva = page + (ent & 0xFFF)
+                if rva + 4 <= len(img):
+                    struct.pack_into("<I", img, rva,
+                                     (struct.unpack_from("<I", img, rva)[0] + delta) & 0xFFFFFFFF)
+                    done += 1
+        p += block
+    return done
+
 
 _client_cache: dict[str, ClientImage] = {}
 

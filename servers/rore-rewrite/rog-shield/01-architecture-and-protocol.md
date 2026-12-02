@@ -87,8 +87,24 @@ server_tag = ChaCha20-Poly1305(key=s2c, nonce=nonce, plaintext=b"", aad=aad)[-16
 ```
 If `server_tag` mismatches, `verify()` zeroes the slot and sets `state = 0`.
 
-### 2.5 In-Memory Key Masking (Patch 57+)
-After `verify()` succeeds, the DLL calls a `key_mask` helper (`0x9E0F0` in Patch 57, `0xF26F0` in Patch 70, `0x0FB220` in Patch 86) to XOR-mask `c2s`/`s2c` in RAM so memory dumpers cannot read raw keys directly from the session slot. This does not change the wire protocol.
+### 2.5 In-Memory Key Masking (Patch 57+) — Exact Algorithm
+
+After `verify()` succeeds the slot stores `c2s`/`s2c` **already masked**, and every `seal()`/`unseal()` calls a `key_mask` helper (`0x9E0F0` Patch 57, `0xF26F0` Patch 70, `0x0FB220` Patch 86) before using them. Reconstructed from the Patch 70 binary and confirmed against live Patch 86 RAM (`PROVEN (Binary + Live / decrypted)`, 2026-12-02):
+
+- A per-slot **64-byte random mask** is produced with `BCryptGenRandom(NULL, buf, 0x40, BCRYPT_USE_SYSTEM_PREFERRED_RNG)` into a lazily allocated `0x3000`-byte buffer (`VirtualAlloc(0, 0x3000, MEM_COMMIT, PAGE_READWRITE)`) whose pointer lives at `[slot_array - 0x1C]` (`0x10B569D4` Patch 70 / `0x10B6928C` Patch 86, preferred-base VAs).
+- Mask block for slot `i` is `buffer + i*0x40`.
+- Every call toggles the stored key by the mask **delta**:
+
+```text
+stored_key[i] ^= new_mask[i] ^ old_mask[i]
+# invariant: true_key = stored_key ^ current_mask
+# c2s uses mask[0x00:0x20], s2c uses mask[0x20:0x40]
+```
+
+- The mask is regenerated only when the per-slot timestamp is at least 1000 ticks old, so it rotates roughly once per second while packets flow.
+- `+0x08` (ephemeral private scalar) and `+0x28` (compiled `client_key`) are **zeroed** as soon as the keys are derived.
+
+Consequences: a post-handshake dump yields **no private scalar**, and `+0x88`/`+0xA8` yield `stored_key`, not `true_key`. Recovering a live session requires the current mask block from the *same consistent* snapshot — procedure and validation in [`08-runtime-memory-and-key-recovery.md`](08-runtime-memory-and-key-recovery.md). This does not change the wire protocol.
 
 ---
 
@@ -170,6 +186,10 @@ def open_frame(key: bytes, counter: int, direction: int, frame: bytes) -> bytes:
 | `+0x40D8` | 4 | Receive wire length |
 | `+0x40DC` | `0x4000` | Decrypted plaintext ring buffer |
 | `+0x80E0` | 4 | Decrypted length |
+
+> **Runtime caveats (measured on live Patch 86, 2026-12-02):**
+> - The VAs above assume `ImageBase 0x10000000`. The real client may be **rebased**: a live `RSMC` reported `module_base = 0x68B30000`, so only the RVAs are portable (the live slot array was at `0x68B30000 + 0x0B692A8`).
+> - After `verify()` a live slot shows `state = 2`, both public keys at `+0x48`/`+0x68`, masked keys at `+0x88`/`+0xA8` and live counters at `+0xC8`/`+0xD0` — but `+0x08` and `+0x28` read as all-zero. Do not plan a key dump around those two fields (§2.5).
 
 ---
 

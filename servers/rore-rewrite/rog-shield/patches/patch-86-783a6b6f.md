@@ -189,3 +189,16 @@ python servers/rore-rewrite/tools/python/loopback_patch70.py --game-dir <patch86
 **What remains open:** `0x0C5B` `RSLP` answering (see [`03-control-plane-0c5x.md`](../03-control-plane-0c5x.md) §5) and live enforcement of the new handle-audit / remote-desktop checks.
 
 **Evidence:** `%TEMP%\rore-tools\live-handshake.txt`, the OpenKore console log, and `logs\rore-proxy.out.log` from the test stack (not committed).
+
+---
+
+## 10. 2026-12-02 — First Fully Decrypted Live Session
+
+> **Status:** `PROVEN (Live / decrypted)` — a real, unmodified `RoRe_Client.exe` on this build; the map connection was decrypted end to end.
+
+- Session keys were recovered from the client's own in-memory slot (not from the wire) and used to decrypt the whole connection — method in [`../08-runtime-memory-and-key-recovery.md`](../08-runtime-memory-and-key-recovery.md).
+- Decrypted traffic confirms `01` §3 exactly: attestation frame 0 (`252 B`), `0x008E "RoRe Classic Rewrite"`, `0x0091 "prontera.gat"`, `0x0C59` character/map info, then ordinary RO gameplay packets.
+- Live control-plane answers decrypted: **3 × `RSHB`, 3 × `RSUP`, 3 × `RSMC`, 2 × `RSLP`** — all `status = 0`. Field samples and HMAC verification: [`03` §7](../03-control-plane-0c5x.md#7-live-decrypted-samples-patch-86-2026-12-02).
+- `RSMC kind=1` answered `module_base = 0x68B30000`: the DLL is **rebased** from the preferred `0x10000000`, so absolute VAs in this page are static-analysis values only.
+- New discrepancies recorded in [`06`](../06-corrections-and-pitfalls.md): `+0x08`/`+0x28` are zeroed after the handshake, the mask is a rotating 64-byte per-slot block, `0x0C50` is a name broadcast, `0x0C5C` exists, and the `RSLP` MAC formula does not verify.
+- Open: the true `RSLP` HMAC input.

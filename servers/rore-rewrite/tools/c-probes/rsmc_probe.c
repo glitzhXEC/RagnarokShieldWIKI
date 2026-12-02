@@ -1,19 +1,23 @@
-// Call rog_shield!0x8EE90 (the RSMC / MemCheck answer builder) with marker
-// arguments, capture the plaintext packet it would send, and print its layout.
+// Call rog_shield's RSMC / MemCheck answer builder with marker arguments,
+// capture the plaintext packet it would send, and print its layout.
 //
 // Build (x86):
 //   cl /nologo /O2 /Fe:rsmc_probe.exe rsmc_probe.c /link /SUBSYSTEM:CONSOLE
-// Run:
-//   rsmc_probe.exe <rog_shield.dll>
+// Run (Patch 86 defaults):
+//   rsmc_probe.exe <rog_shield.dll> [builder_rva] [hmac_rva] [cs_rva] [slot_rva] [send_rva]
+//     Patch 86 : builder EC180  hmac FB450  cs 10B6928C  slot 10B692A8
+//     Patch 70 : builder E4180  hmac F2920  cs 10B569D8  slot 10B569F0  send 9200
+//   send_rva = 0 (default) skips the transport hook and prints MAC INPUT only.
 //
-// The builder sends through 0x10009200 (the sealed transport send). That call is
-// hooked with a naked stub so the plaintext buffer (edx) and length are copied
-// before encryption.
+// The builder sends through the sealed transport send.  That call is hooked
+// with a naked stub so the plaintext buffer (edx) and length are copied before
+// encryption.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static unsigned char g_cap[512];
@@ -80,17 +84,26 @@ typedef int (__fastcall *rsmc_fn)(void *sock, unsigned int edx_seq,
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (argc < 2) { printf("usage: %s <dll>\n", argv[0]); return 2; }
+    if (argc < 2) {
+        printf("usage: %s <dll> [builder_rva] [hmac_rva] [cs_rva] [slot_rva] [send_rva]\n", argv[0]);
+        return 2;
+    }
+    unsigned long rva_builder = (argc > 2) ? strtoul(argv[2], NULL, 16) : 0xEC180UL;
+    unsigned long rva_hmac    = (argc > 3) ? strtoul(argv[3], NULL, 16) : 0xFB450UL;
+    unsigned long rva_cs      = (argc > 4) ? strtoul(argv[4], NULL, 16) : 0x10B6928CUL;
+    unsigned long rva_slot    = (argc > 5) ? strtoul(argv[5], NULL, 16) : 0x10B692A8UL;
+    unsigned long rva_send    = (argc > 6) ? strtoul(argv[6], NULL, 16) : 0UL;
 
     HMODULE h = LoadLibraryA(argv[1]);
     if (!h) { printf("LoadLibrary failed %lu\n", GetLastError()); return 3; }
     g_base = h;
-    printf("base=%p\n", g_base);
+    printf("base=%p builder=%lX hmac=%lX cs=%lX slot=%lX send=%lX\n",
+           g_base, rva_builder, rva_hmac, rva_cs, rva_slot, rva_send);
 
-    InitializeCriticalSection((LPCRITICAL_SECTION)((unsigned char *)g_base + 0xA78190));
+    InitializeCriticalSection((LPCRITICAL_SECTION)((unsigned char *)g_base + rva_cs));
 
     // slot 0: socket, state=2, client pub at +0x48/+0x58, server pub at +0x68/+0x78
-    unsigned char *slot = (unsigned char *)g_base + 0xA781A8;
+    unsigned char *slot = (unsigned char *)g_base + rva_slot;
     memset(slot, 0, 0x80F8);
     *(uint32_t *)(slot + 0x00) = 0x1234;
     *(uint32_t *)(slot + 0x04) = 2;
@@ -101,8 +114,8 @@ int main(int argc, char **argv)
         slot[0x78 + i] = (unsigned char)(0x70 + i);
     }
 
-    hook5((unsigned char *)g_base + 0x9200, (void *)my_send);
-    hook5((unsigned char *)g_base + 0x97820, (void *)my_hmac);
+    if (rva_send) hook5((unsigned char *)g_base + rva_send, (void *)my_send);
+    hook5((unsigned char *)g_base + rva_hmac, (void *)my_hmac);
 
     unsigned char nonce[16];
     for (int i = 0; i < 16; i++) nonce[i] = (unsigned char)(0xA0 + i);
@@ -111,7 +124,7 @@ int main(int argc, char **argv)
     // edx is an address (the module lookup walks it), so point it inside our own
     // image to keep that path valid.
     static int scratch[8] = { 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58 };
-    rsmc_fn fn = (rsmc_fn)((unsigned char *)g_base + 0x8EE90);
+    rsmc_fn fn = (rsmc_fn)((unsigned char *)g_base + rva_builder);
     int ret = -1;
     __try {
         ret = fn((void *)0x1234, 0x00401000, 0x22, nonce,

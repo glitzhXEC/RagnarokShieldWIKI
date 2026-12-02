@@ -21,6 +21,7 @@ import socket
 import struct
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -30,6 +31,69 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 import patch70_q as Q
 import patch86_q as Q86
 import rore_build
+import liveproof_vm as VM
+import rslp_build
+
+
+# --- LiveProof (0x0C5B) host model ------------------------------------------
+# The VM programs read fixed addresses inside RoRe_Client.exe.  A relay can
+# serve them from the real PE images (preferred bases); the .data tail is zero,
+# which reproduces the real client's step counts but not its runtime globals.
+LIVEPROOF_FPS = float(os.environ.get("RORE_FPS", "180"))
+RENDER_FLAGS = int(os.environ.get("RORE_RENDER_FLAGS", "0x07"), 0)
+# Module base the real Patch 86 client reports for rog_shield.dll (rebased).
+DLL_MODULE_BASE = int(os.environ.get("RORE_DLL_BASE", "0x68B30000"), 0)
+
+
+def _tick_ms() -> int:
+    try:
+        import ctypes
+        return int(ctypes.windll.kernel32.GetTickCount()) & 0xFFFFFFFF
+    except Exception:
+        return int(time.monotonic() * 1000) & 0xFFFFFFFF
+
+
+class _FrameClock:
+    """Emulated render frame counter (HOST sel=1)."""
+
+    def __init__(self, fps: float) -> None:
+        self.fps = fps
+        self.t0 = time.monotonic()
+        self.last: Optional[int] = None
+
+    def frame(self) -> int:
+        return int((time.monotonic() - self.t0) * self.fps) & 0xFFFFFFFF
+
+
+_FRAME_CLOCK = _FrameClock(LIVEPROOF_FPS)
+
+
+class _PeMemory(VM.Memory):
+    """VM memory over loaded client images (preferred / rebased bases)."""
+
+    def __init__(self, regions) -> None:
+        self.regions = [(int(base), bytes(data)) for base, data in regions]
+
+    def read(self, addr: int, size: int) -> Optional[bytes]:
+        for base, data in self.regions:
+            if base <= addr and addr + size <= base + len(data):
+                return data[addr - base:addr - base + size]
+        return None
+
+
+def _liveproof_memory(build) -> _PeMemory:
+    regions = []
+    if build is not None:
+        for path, base in ((getattr(build, "exe", None), 0x400000),
+                           (getattr(build, "dll", None), DLL_MODULE_BASE)):
+            if not path:
+                continue
+            try:
+                ci = rore_build.client_image(path)
+                regions.append((base, ci.image_at(base)))
+            except Exception:  # noqa: BLE001 - a missing image just faults the VM
+                pass
+    return _PeMemory(regions)
 
 # --- constants from the RoRe case -------------------------------------------
 # These are the values of build 9e480bbd (before patch 42). They are kept for
@@ -575,18 +639,20 @@ class RoreClient:
 
     def answer_memcheck(self, seq: int, rva: int, size: int, nonce: bytes,
                         kind: int = 1, elapsed_ms: int = 0,
-                        flags: int = 0x0E) -> bytes:
+                        flags: int = 0x07) -> bytes:
         """Answer a 0x0C5A MemCheck question and return the 116-byte packet sent.
 
-        The digest is SHA-256 of the image selected by `kind` at `rva`
-        (kind=0: RoRe_Client.exe, kind=1: rog_shield.dll). The answer reports
-        that image's preferred base and SizeOfImage, so a server that rebuilds
-        the image at the reported base sees exactly the file bytes.
+        The digest is SHA-256 of the **loaded** image at `rva`
+        (kind=0: RoRe_Client.exe at its preferred `0x400000`; kind=1:
+        rog_shield.dll **rebased** to `DLL_MODULE_BASE`, default `0x68B30000`,
+        with base relocations applied).  The live Patch 86 client reports that
+        rebased base and hashes the relocated image (verified 11/11 against the
+        2026-12-02 capture), so a relay that wants to look like the VM must do
+        the same.
 
-        `flags` reports the renderer facts the official client would have:
-        ddraw loaded + a visible top-level window (0x0E). The server cannot
-        verify this from the wire - it only sees this word inside the HMAC'd
-        body - so a constant is enough; see docs/19-0C5X-PROTOCOL.md.
+        `flags` reports the renderer facts the official client had: d3d9 +
+        ddraw + visible window (`0x07`).  It travels inside the HMAC'd body, so
+        the server cannot verify it; keep it consistent anyway.
         """
         digest = b"\0" * 32
         module_base = None
@@ -600,8 +666,12 @@ class RoreClient:
                 # validates both the status and the digest.
                 img = self.build.exe if kind == 0 else self.build.dll
                 ci = rore_build.client_image(img)
-                digest = ci.sha256_at(rva, size)
-                module_base = ci.pe.image_base
+                base = ci.pe.image_base if kind == 0 else DLL_MODULE_BASE
+                mapped = ci.image_at(base)
+                if size <= 0 or rva < 0 or rva + size > len(mapped):
+                    raise ValueError("rva/size outside the image")
+                digest = hashlib.sha256(mapped[rva:rva + size]).digest()
+                module_base = base
                 image_size = ci.pe.size_image
                 status = 0
             except Exception:  # noqa: BLE001 - fall back to zeros
@@ -612,6 +682,50 @@ class RoreClient:
             seq, rva, size, nonce, digest, kind=kind, status=status,
             elapsed_ms=elapsed_ms, flags=flags, module_base=module_base,
             image_size=image_size,
+        )
+        self.send_plain(answer)
+        return answer
+
+    # --- 0x0C5B LiveProof ---------------------------------------------------
+    def answer_liveproof(self, plain: bytes) -> Optional[bytes]:
+        """Answer a 0x0C5B LiveProof question with a VM-built RSLP.
+
+        Body: the VM is executed over the installed PE images (exe at
+        `0x400000`, DLL rebased to `DLL_MODULE_BASE`), so `status`/`fault`/
+        `steps` reproduce the real client; the transcript reflects the file
+        images (the real client's runtime `.data` globals are not available).
+        MAC: the on-wire derived key `K2 = HMAC(AttestKey,"RS-LP-K2"||c2s||s2c)`
+        then `"RS-LP-2"`, i.e. a genuine session-bound tag, not a forgery.
+        """
+        if self.build is None or self.keys is None:
+            raise RuntimeError("liveproof needs a build and established keys")
+        if len(plain) < 0x1C or struct.unpack_from("<H", plain, 0)[0] != 0x0C5B:
+            return None
+        total = struct.unpack_from("<H", plain, 2)[0]
+        count = struct.unpack_from("<H", plain, 0x18)[0]
+        if total != len(plain) or total != 0x1C + count or not 1 <= count <= 0x200:
+            return None
+        slot = struct.unpack_from("<I", plain, 4)[0]
+        hdr = plain[8:24]
+        blob = plain[0x1C:0x1C + count]
+        conn = self.client_pub + self.server_pub
+
+        seed = VM.derive_seed(self.attest_key, conn, slot, hdr)
+        memory = _liveproof_memory(self.build)
+        clock = _FRAME_CLOCK
+        frame = clock.frame()
+        prev = clock.last if clock.last is not None else (frame - 1) & 0xFFFFFFFF
+        t0 = time.monotonic()
+        res = VM.run(blob, seed, slot, hdr, memory=memory,
+                     host=(_tick_ms(), frame, RENDER_FLAGS))
+        frame2 = clock.frame()
+        clock.last = frame2
+        elapsed = max(1, int((time.monotonic() - t0) * 1000))
+
+        answer = rslp_build.build_rslp(
+            self.attest_key, conn, slot, hdr, res,
+            frame_now=frame2, frame_prev=prev, elapsed_ms=elapsed,
+            c2s=self.keys.c2s, s2c=self.keys.s2c,
         )
         self.send_plain(answer)
         return answer
